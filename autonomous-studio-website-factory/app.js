@@ -1,0 +1,181 @@
+const $ = (id) => document.getElementById(id);
+let appState = { prospects: [], payments: [], stats: {} };
+let selectedId = null;
+let searchResults = [];
+let toastTimer = null;
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function money(amount, currency) {
+  const value = Number(amount || 0);
+  return new Intl.NumberFormat(undefined, { style:'currency', currency:currency || 'INR', maximumFractionDigits: currency === 'INR' ? 0 : 2 }).format(value);
+}
+function showToast(message, isError = false) {
+  const el = $('toast'); el.textContent = message; el.className = 'toast' + (isError ? ' error' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+}
+async function api(path, method = 'GET', payload = null) {
+  const options = { method, credentials:'same-origin', headers:{} };
+  if (payload) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(payload); }
+  const response = await fetch('/api/' + path, options);
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) throw new Error(data.error || 'Request failed (' + response.status + ').');
+  return data;
+}
+function setBusy(button, busy, label) {
+  if (!button) return;
+  button.disabled = busy;
+  if (busy) { button.dataset.original = button.textContent; button.innerHTML = '<span class="spinner"></span> ' + label; }
+  else if (button.dataset.original) button.textContent = button.dataset.original;
+}
+
+async function checkSession() {
+  try {
+    const data = await api('me');
+    if (data.authenticated) { $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden'); await refresh(); }
+    else { $('loginView').classList.remove('hidden'); $('appView').classList.add('hidden'); }
+  } catch { $('loginView').classList.remove('hidden'); $('appView').classList.add('hidden'); }
+}
+
+async function refresh() {
+  const data = await api('data');
+  appState = data;
+  if (selectedId && !appState.prospects.some(p => p.id === selectedId)) selectedId = null;
+  render();
+}
+
+function render() {
+  const leads = appState.prospects || [];
+  $('statProspects').textContent = leads.length;
+  $('statGenerated').textContent = leads.filter(p => p.generatedAt).length;
+  $('statQuotes').textContent = leads.filter(p => Number(p.quoteAmount) > 0).length;
+  $('statRevenue').textContent = money(appState.stats?.receivedINR || 0, 'INR');
+  $('revenueTotal').textContent = money(appState.stats?.receivedINR || 0, 'INR');
+  $('prospectCount').textContent = leads.length;
+  renderProspects();
+  renderSelected();
+  renderPayments();
+}
+
+function renderProspects() {
+  const host = $('prospectList');
+  if (!appState.prospects.length) { host.className = 'prospect-list empty-state'; host.textContent = 'No prospects yet. Search for businesses above or add one manually.'; return; }
+  host.className = 'prospect-list';
+  host.innerHTML = appState.prospects.map(p => '<div class="prospect-item ' + (p.id === selectedId ? 'selected' : '') + '" data-select="' + esc(p.id) + '"><div class="row"><b>' + esc(p.name) + '</b><span class="stage-chip">' + esc((p.stage || 'prospect').replaceAll('_',' ')) + '</span></div><small>' + esc([p.category,p.city,p.country].filter(Boolean).join(' · ')) + '</small><small>' + esc(p.websiteStatus || 'not verified') + ' · ' + (p.generatedAt ? 'AI demo ready' : 'no demo yet') + '</small></div>').join('');
+}
+
+function selectedLead() { return appState.prospects.find(p => p.id === selectedId); }
+function renderSelected() {
+  const p = selectedLead();
+  if (!p) { $('selectedName').textContent = 'Select a prospect'; $('selectedStage').textContent = 'No selection'; $('selectedDetails').className = 'empty-state'; $('selectedDetails').textContent = 'Select a business from your pipeline to verify its website, generate a demo and manage the sale.'; return; }
+  $('selectedName').textContent = p.name;
+  $('selectedStage').textContent = (p.stage || 'prospect').replaceAll('_',' ');
+  const preview = p.generatedAt ? '<a class="preview-link" href="' + esc(p.previewUrl || '#') + '" target="_blank" rel="noreferrer">Open AI website preview ↗</a>' : '<p class="price-hint">No generated demo yet. Verify website status before generating.</p>';
+  const draft = p.outreachDraft ? '<div class="contact-draft">' + esc(p.outreachDraft) + '</div><button class="button ghost small" data-action="copy-draft">Copy draft</button>' : '';
+  const contactStatus = p.contactStatus || 'not_contacted';
+  $('selectedDetails').className = '';
+  $('selectedDetails').innerHTML = '<div class="detail-layout">' +
+    '<div class="detail-section"><h3>01 · Business information</h3><div class="price-hint">' + esc([p.category,p.city,p.country].filter(Boolean).join(' · ')) + '</div><div class="field"><label>Website URL (if one exists)</label><input id="verifyWebsiteUrl" value="' + esc(p.websiteUrl || '') + '" placeholder="https://business.com"></div><div class="field"><label>Verification evidence / note</label><textarea id="verifyEvidence" placeholder="Where did you check, and when? A missing OSM tag is not enough.">' + esc(p.websiteEvidence || '') + '</textarea></div><div class="field"><label>Website status</label><select id="verifyStatus"><option value="needs_manual_check">Needs manual verification</option><option value="no_website_verified" ' + (p.websiteStatus === 'no_website_verified' ? 'selected' : '') + '>I verified: no website found</option><option value="website_found" ' + (p.websiteStatus === 'website_found' ? 'selected' : '') + '>Website exists</option></select></div><button class="button ghost small" data-action="verify-website">Save website check</button><div class="price-hint">Current status: ' + esc(p.websiteStatus || 'not verified') + '</div><hr><h3>02 · AI website concept</h3><div class="price-hint">AI uses only the business facts in this record. Review all generated copy before sharing.</div><button class="button primary" data-action="generate">✦ Generate full website</button>' + preview + '</div>' +
+    '<div class="detail-section"><h3>03 · Outreach and client response</h3><div class="price-hint">Contact status: ' + esc(contactStatus.replaceAll('_',' ')) + (p.suppressed ? ' · SUPPRESSED' : '') + '</div><div class="field"><label>Contact method / basis reviewed</label><input id="contactBasisNote" value="' + esc(p.contactBasisNote || '') + '" placeholder="e.g. public business enquiry email, relevant B2B contact"></div><button class="button ghost small" data-action="contact-basis">Confirm contact review</button><div class="detail-actions"><button class="button ghost small" data-action="draft" ' + (p.suppressed ? 'disabled' : '') + '>Create outreach draft</button><button class="button ghost small" data-action="interested">Mark interested</button><button class="button ghost small" data-action="no-response">Record no response</button><button class="button danger small" data-action="reject">Declined / opt out</button></div><p class="price-hint">No-response follow-ups used: ' + Number(p.followUps || 0) + '/2. A rejection/opt-out blocks further drafts.</p>' + draft + '<hr><h3>04 · Quote and project</h3><div class="price-hint">Default base: ' + money(p.basePrice, p.currency) + ' · Domain and hosting extra. You approve negotiated prices.</div><div class="field"><label>Quote amount (' + esc(p.currency) + ')</label><input id="quoteAmount" type="number" min="1" step="1" value="' + esc(p.quoteAmount || p.basePrice) + '"></div><button class="button ghost small" data-action="quote">Save quote</button> ' + (p.quoteAmount ? '<button class="button ghost small" data-action="won">Mark accepted / won</button>' : '') + '<div class="field" style="margin-top:12px"><label>Payment received (' + esc(p.quoteCurrency || p.currency) + ')</label><input id="paymentAmount" type="number" min="0.01" step="0.01" placeholder="Amount actually received"></div><div class="field"><label>Conversion to INR (1 ' + esc(p.quoteCurrency || p.currency) + ' = ? INR)</label><input id="inrRate" type="number" min="0.0001" step="0.0001" value="' + (p.quoteCurrency === 'INR' || p.currency === 'INR' ? '1' : '') + '" placeholder="Enter current rate"></div><button class="button primary small" data-action="payment">Record received payment</button> <button class="button ghost small" data-action="delivered">Mark delivered</button></div>' +
+    '</div><div class="source-note">Source: ' + esc(p.source || 'Manual') + (p.sourceLicense === 'ODbL' ? ' · © OpenStreetMap contributors · ODbL' : '') + (p.sourceUrl ? ' · <a href="' + esc(p.sourceUrl) + '" target="_blank" rel="noreferrer">Source record</a>' : '') + '</div>';
+}
+
+function renderPayments() {
+  const host = $('paymentsList');
+  if (!appState.payments?.length) { host.className = 'payments-list empty-state'; host.textContent = 'No payments recorded yet.'; return; }
+  host.className = 'payments-list';
+  host.innerHTML = appState.payments.map(p => '<div class="payment-row"><div><b>' + esc(p.business) + '</b><small>' + esc(new Date(p.receivedAt).toLocaleDateString()) + (p.reference ? ' · ' + esc(p.reference) : '') + '</small></div><div style="text-align:right"><strong>' + money(p.amount,p.currency) + '</strong><small>≈ ' + money(p.amountINR,'INR') + '</small></div></div>').join('');
+}
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); $('loginError').textContent = '';
+  try { await api('login','POST',{password:$('ownerPassword').value}); $('ownerPassword').value=''; $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden'); await refresh(); }
+  catch (error) { $('loginError').textContent = error.message; }
+});
+$('logoutBtn').addEventListener('click', async () => { try { await api('logout','POST',{}); } catch {} $('appView').classList.add('hidden'); $('loginView').classList.remove('hidden'); });
+$('refreshBtn').addEventListener('click', () => refresh().then(() => showToast('Workspace refreshed.')).catch(e => showToast(e.message,true)));
+
+$('discoveryForm').addEventListener('submit', async e => {
+  e.preventDefault(); const button = e.submitter; setBusy(button,true,'Searching'); $('discoveryStatus').textContent='Searching the selected city and category…';
+  try {
+    const data = await api('discover','POST',{city:$('searchCity').value,country:$('searchCountry').value,category:$('searchCategory').value});
+    searchResults = data.results || [];
+    $('discoveryStatus').textContent = searchResults.length + ' businesses found near ' + data.location + '. ' + data.note;
+    $('mapFrame').src = data.mapUrl;
+    renderDiscovery();
+  } catch (error) { $('discoveryStatus').textContent=error.message; showToast(error.message,true); }
+  finally { setBusy(button,false); }
+});
+
+function renderDiscovery() {
+  const host = $('discoveryResults');
+  if (!searchResults.length) { host.className='discovery-results empty-state'; host.textContent='No matches found for this category and location. Try another search.'; return; }
+  host.className='discovery-results';
+  host.innerHTML = searchResults.map((r,i) => '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small><small>' + (r.websiteUrl ? '<a href="' + esc(r.websiteUrl) + '" target="_blank" rel="noreferrer">Website listed ↗</a>' : 'No website tag in OSM — verify manually') + '</small><div class="card-actions"><button class="button primary small" data-add-discovery="' + i + '">Add prospect</button><a class="button ghost small" href="' + esc(r.sourceUrl) + '" target="_blank" rel="noreferrer">OSM record</a></div></div>').join('');
+}
+
+$('discoveryResults').addEventListener('click', async e => {
+  const button=e.target.closest('[data-add-discovery]'); if(!button)return;
+  const r=searchResults[Number(button.dataset.addDiscovery)]; if(!r)return;
+  try { const result=await api('data','POST',{op:'createProspect',...r,websiteUrl:r.websiteUrl||''}); selectedId=result.prospect.id; await refresh(); showToast('Prospect added to your pipeline.'); }
+  catch(error){showToast(error.message,true);}
+});
+
+
+$('manualProspectForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const button = e.submitter; setBusy(button, true, 'Adding');
+  try {
+    const result = await api('data','POST',{
+      op:'createProspect', name:$('manualName').value, category:$('manualCategory').value,
+      city:$('manualCity').value, country:$('manualCountry').value,
+      email:$('manualEmail').value, phone:$('manualPhone').value, websiteUrl:$('manualWebsite').value,
+      source:'Manually researched prospect'
+    });
+    $('manualProspectForm').reset(); selectedId = result.prospect.id; await refresh();
+    showToast('Prospect added to your pipeline.');
+  } catch(error) { showToast(error.message,true); }
+  finally { setBusy(button,false); }
+});
+
+$('prospectList').addEventListener('click', e => { const item=e.target.closest('[data-select]'); if(!item)return; selectedId=item.dataset.select; render(); });
+$('selectedDetails').addEventListener('click', async e => {
+  const button=e.target.closest('[data-action]'); if(!button)return;
+  const p=selectedLead(); if(!p)return; const op=button.dataset.action;
+  try {
+    if(op==='verify-website') {
+      await api('action','POST',{op:'updateWebsiteCheck',prospectId:p.id,status:$('verifyStatus').value,websiteUrl:$('verifyWebsiteUrl').value,evidence:$('verifyEvidence').value});
+      await refresh(); showToast('Website verification saved.');
+    } else if(op==='contact-basis') {
+      await api('action','POST',{op:'setContactBasis',prospectId:p.id,reviewed:true,note:$('contactBasisNote').value});
+      await refresh(); showToast('Contact review recorded.');
+    } else if(op==='generate') {
+      setBusy(button,true,'Generating'); const result=await api('generate','POST',{prospectId:p.id}); await refresh(); showToast('AI website generated. ' + result.remainingToday + ' generations left today.'); window.open(result.previewUrl,'_blank','noopener');
+    } else if(op==='draft') {
+      await api('action','POST',{op:'draftOutreach',prospectId:p.id}); await refresh(); showToast('Outreach draft prepared. It has not been sent.');
+    } else if(op==='copy-draft') {
+      await navigator.clipboard.writeText(p.outreachDraft || ''); showToast('Draft copied.');
+    } else if(op==='interested') {
+      await api('action','POST',{op:'clientResponse',prospectId:p.id,response:'interested'}); await refresh(); showToast('Prospect marked interested.');
+    } else if(op==='no-response') {
+      await api('action','POST',{op:'clientResponse',prospectId:p.id,response:'no_response'}); await refresh(); showToast('No-response follow-up count updated.');
+    } else if(op==='reject') {
+      if(!confirm('This permanently suppresses this prospect from further outreach drafts. Continue?'))return;
+      await api('action','POST',{op:'clientResponse',prospectId:p.id,response:'opt_out'}); await refresh(); showToast('Prospect suppressed.');
+    } else if(op==='quote') {
+      await api('action','POST',{op:'quote',prospectId:p.id,amount:$('quoteAmount').value,currency:p.currency,scope:'Responsive small-business website, up to five sections, enquiry call-to-action and one revision. Domain, hosting and additional integrations quoted separately.'});
+      await refresh(); showToast('Quote saved. Share only after the client requests pricing.');
+    } else if(op==='won') {
+      await api('action','POST',{op:'markWon',prospectId:p.id}); await refresh(); showToast('Project marked accepted.');
+    } else if(op==='payment') {
+      await api('action','POST',{op:'payment',prospectId:p.id,amount:$('paymentAmount').value,currency:p.currency,inrRate:$('inrRate').value}); await refresh(); showToast('Received payment recorded.');
+    } else if(op==='delivered') {
+      await api('action','POST',{op:'delivered',prospectId:p.id}); await refresh(); showToast('Project marked delivered.');
+    }
+  } catch(error){showToast(error.message,true);}
+  finally {setBusy(button,false);}
+});
+
+checkSession();
