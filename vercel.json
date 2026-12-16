@@ -1,11 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cat .source-bundle/*|base64 -d>/tmp/a.zip&&unzip -oq/tmp/a.zip -d .&&rm -rf /tmp/a.zip .source-bundle&&npm i",
-  "functions": {
-    "api/**/*.js": {
-      "maxDuration": 60
-    }
-  },
   "headers": [
     {
       "source": "/(.*)",
