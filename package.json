@@ -1,0 +1,16 @@
+{
+  "name": "autonomous-studio-ai",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@vercel/blob": "2.3.1",
+    "ai": "7.1.5"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "credentials": "node scripts/generate-owner-credentials.mjs",
+    "check": "node --check app.js && node --check src/lib.js && node --check src/api.js && node --check \"api/[...path].js\" && node --check \"api/preview/[slug].js\""
+  }
+}
