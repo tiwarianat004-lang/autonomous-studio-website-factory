@@ -15,7 +15,8 @@ export default async function handler(req, res) {
   if (!route) {
     try {
       const requestUrl = new URL(req.url || '/', 'https://' + (req.headers?.host || 'localhost'));
-      route = requestUrl.pathname.replace(/^\\/api\\/?/, '').split('/').filter(Boolean).join('/');
+      const pathnameParts = requestUrl.pathname.split('/').filter(Boolean);
+      route = pathnameParts[0] === 'api' ? pathnameParts.slice(1).join('/') : pathnameParts.join('/');
     } catch {
       route = '';
     }
