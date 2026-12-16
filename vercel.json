@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cat .source-bundle/00 .source-bundle/01 .source-bundle/02 .source-bundle/03 .source-bundle/04 .source-bundle/05 .source-bundle/06 .source-bundle/07 | base64 -d > /tmp/autonomous-studio.zip && unzip -o /tmp/autonomous-studio.zip -d . && rm -rf /tmp/autonomous-studio.zip .source-bundle && npm install",
+  "installCommand": "cat .source-bundle/*|base64 -d>/tmp/a.zip&&unzip -oq/tmp/a.zip -d .&&rm -rf /tmp/a.zip .source-bundle&&npm i",
   "functions": {
     "api/**/*.js": {
       "maxDuration": 60
