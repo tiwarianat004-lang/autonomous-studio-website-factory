@@ -235,7 +235,7 @@ export async function action(req, res) {
 
   if (op === 'updateContactDetails') {
     const email = safeString(body.email, 180);
-    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (email && (!email.includes('@') || email.includes(' ') || !email.slice(email.lastIndexOf('@')).includes('.'))) {
       return json(res, 400, { error: 'Enter a valid public business email address.' });
     }
     lead.email = email;
