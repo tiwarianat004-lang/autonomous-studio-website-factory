@@ -98,11 +98,20 @@ $('logoutBtn').addEventListener('click', async () => { try { await api('logout',
 $('refreshBtn').addEventListener('click', () => refresh().then(() => showToast('Workspace refreshed.')).catch(e => showToast(e.message,true)));
 
 $('discoveryForm').addEventListener('submit', async e => {
-  e.preventDefault(); const button = e.submitter; setBusy(button,true,'Searching'); $('discoveryStatus').textContent='Searching the selected city and category…';
+  e.preventDefault(); const button = e.submitter; setBusy(button,true,'Searching'); $('discoveryStatus').textContent='Searching TomTom and filtering potential leads…';
   try {
-    const data = await api('discover','POST',{city:$('searchCity').value,country:$('searchCountry').value,category:$('searchCategory').value});
+    const data = await api('discover','POST',{
+      city:$('searchCity').value,
+      country:$('searchCountry').value,
+      category:$('searchCategory').value,
+      filters:{
+        noWebsiteOnly:$('filterNoWebsite').checked,
+        requireContact:$('filterRequireContact').checked,
+        excludeBrands:$('filterExcludeBrands').checked
+      }
+    });
     searchResults = data.results || [];
-    $('discoveryStatus').textContent = searchResults.length + ' businesses found near ' + data.location + '. ' + data.note;
+    $('discoveryStatus').textContent = searchResults.length + ' matching leads from ' + (data.rawResultCount || 0) + ' TomTom records near ' + data.location + '. ' + data.note;
     $('mapFrame').src = data.mapUrl;
     renderDiscovery();
   } catch (error) { $('discoveryStatus').textContent=error.message; showToast(error.message,true); }
@@ -111,9 +120,23 @@ $('discoveryForm').addEventListener('submit', async e => {
 
 function renderDiscovery() {
   const host = $('discoveryResults');
-  if (!searchResults.length) { host.className='discovery-results empty-state'; host.textContent='No matches found for this category and location. Try another search.'; return; }
+  if (!searchResults.length) {
+    host.className='discovery-results empty-state';
+    host.textContent='No businesses matched these filters. Try a larger city or uncheck the phone / brand filters. TomTom may not have enough contact data for this area.';
+    return;
+  }
   host.className='discovery-results';
-  host.innerHTML = searchResults.map((r,i) => '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small><small>' + (r.websiteUrl ? '<a href="' + esc(r.websiteUrl) + '" target="_blank" rel="noreferrer">Website listed ↗</a>' : 'No website URL in TomTom record — verify manually') + '</small><div class="card-actions"><button class="button primary small" data-add-discovery="' + i + '">Add prospect</button><a class="button ghost small" href="' + esc(r.sourceUrl) + '" target="_blank" rel="noreferrer">View map</a></div></div>').join('');
+  host.innerHTML = searchResults.map((r,i) => {
+    const phone = r.phone ? '<a href="tel:' + esc(r.phone) + '">Call ' + esc(r.phone) + '</a>' : '';
+    const email = r.email ? '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : '';
+    const socials = (Array.isArray(r.socialLinks) ? r.socialLinks : []).map(url =>
+      '<a href="' + esc(url) + '" target="_blank" rel="noreferrer">Social profile ↗</a>'
+    ).join(' · ');
+    const contact = [phone,email,socials].filter(Boolean).join(' · ') || 'No public phone, email or social link returned';
+    const address = r.address ? '<small>' + esc(r.address) + '</small>' : '';
+    const sourceLink = r.sourceUrl ? '<a class="button ghost small" href="' + esc(r.sourceUrl) + '" target="_blank" rel="noreferrer">View map</a>' : '';
+    return '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small>' + address + '<small class="contact-line">' + contact + '</small><small class="website-missing">No website URL listed in TomTom · verify manually</small><div class="card-actions"><button class="button primary small" data-add-discovery="' + i + '">Add prospect</button>' + sourceLink + '</div></div>';
+  }).join('');
 }
 
 $('discoveryResults').addEventListener('click', async e => {
