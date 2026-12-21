@@ -362,7 +362,6 @@ export async function generate(req, res) {
   const categoryDirection = isCafeBusiness
     ? 'This is a cafe / coffee / food business. Make the services array a set of 4-6 proposed menu highlights, not generic business services. Use short, appetising names and concise descriptions. Include a thoughtful mix such as coffee, baked goods and kitchen/brunch only when plausible for the business category. Do not invent prices, named signature products, ingredients, dietary claims or actual availability. The front-end will clearly label these as concept menu highlights requiring confirmation.'
     : 'Adapt the services and features to the actual business category; avoid generic filler.';
-  const isCafeBusiness = /cafe|coffee|bakery|restaurant|brunch|bistro|food/i.test(String(lead.category || ''));
   let visualResearch = { menuEvidence: '', images: [], sources: [], note: 'No business-specific visual research was available.' };
   if (isCafeBusiness) {
     try {
@@ -379,14 +378,14 @@ export async function generate(req, res) {
     : '';
   const prompt = [
     'Create the content plan for a polished, modern small-business website. Return only valid JSON, no Markdown.',
-    'JSON shape: {"tagline":"...","headline":"...","subheadline":"...","about":"...","theme":"warm|modern|luxe|fresh|bold","services":[{"name":"...","description":"..."}],"features":[{"title":"...","description":"..."}],"sections":[{"eyebrow":"...","title":"...","description":"..."}],"ctaLabel":"...","seoTitle":"...","seoDescription":"..."}.',
+    'JSON shape: {"tagline":"...","headline":"...","subheadline":"...","about":"...","theme":"warm|modern|luxe|fresh|bold","services":[{"name":"...","description":"...","price":"..."}],"features":[{"title":"...","description":"..."}],"sections":[{"eyebrow":"...","title":"...","description":"..."}],"ctaLabel":"...","seoTitle":"...","seoDescription":"..."}. Leave price empty unless a price is explicitly visible in the supplied evidence.',
     'Business facts supplied by the owner: ' + JSON.stringify({name:lead.name,category:lead.category,city:lead.city,country:lead.country,services:lead.services,website:lead.websiteUrl}),
     'Use concise, warm, conversion-focused copy. Adapt the visual theme to the category.',
     categoryDirection,
     cafeResearchContext,
     'Never invent addresses, phone numbers, email addresses, opening hours, prices, testimonials, awards, certifications, customer counts, years in business, guarantees, or factual claims not present in the supplied facts.',
     'When information is missing, write neutral descriptive copy and avoid pretending that it is verified.',
-    'Create 3-5 relevant services only when plausible from the stated business category; label descriptions as general service descriptions rather than factual claims.',
+    'For cafes, populate menu highlights from the supplied menu research only; if no menu evidence exists, use clearly-labelled broad concept categories without implying they are currently sold. For other businesses, create only category-relevant service descriptions.',
     'Do not include real customer testimonials or fake reviews. Avoid excessive superlatives and unsupported promises.'
   ].join('\n\n');
 
