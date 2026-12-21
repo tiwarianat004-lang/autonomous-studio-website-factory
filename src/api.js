@@ -309,7 +309,8 @@ function extractJson(text) {
 function normalizeSite(raw, lead, visualResearch = {}) {
   const list = (value, max) => Array.isArray(value) ? value.slice(0, max).map(item => ({
     title: safeString(item.title || item.name || '', 100),
-    description: safeString(item.description || '', 260)
+    description: safeString(item.description || '', 260),
+    price: safeString(item.price || '', 30)
   })).filter(item => item.title) : [];
   const theme = ['warm', 'modern', 'luxe', 'fresh', 'bold'].includes(raw.theme) ? raw.theme : 'modern';
   return {
@@ -360,7 +361,7 @@ export async function generate(req, res) {
 
   const isCafeBusiness = /cafe|coffee|bakery|restaurant|brunch|bistro|food/i.test(String(lead.category || ''));
   const categoryDirection = isCafeBusiness
-    ? 'This is a cafe / coffee / food business. Make the services array a set of 4-6 proposed menu highlights, not generic business services. Use short, appetising names and concise descriptions. Include a thoughtful mix such as coffee, baked goods and kitchen/brunch only when plausible for the business category. Do not invent prices, named signature products, ingredients, dietary claims or actual availability. The front-end will clearly label these as concept menu highlights requiring confirmation.'
+    ? 'This is a cafe / coffee / food business. Make the services array a set of 4-6 proposed menu highlights, not generic business services. Use actual menu item names and descriptions found in the supplied evidence. Do not create menu items that are not supported by the evidence; use broad concept categories only when no actual menu is available. Do not invent prices, named signature products, ingredients, dietary claims or actual availability. The front-end will clearly label these as concept menu highlights requiring confirmation.'
     : 'Adapt the services and features to the actual business category; avoid generic filler.';
   let visualResearch = { menuEvidence: '', images: [], sources: [], note: 'No business-specific visual research was available.' };
   if (isCafeBusiness) {
