@@ -16,33 +16,194 @@ export function emptyState() {
   };
 }
 
+function cloneJson(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+function storagePayload(state) {
+  const payload = { ...state };
+  delete payload._storageEtag;
+  delete payload._storageSnapshot;
+  return payload;
+}
+
+function equalJson(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function mergeConcurrent(base, desired, current, path = '') {
+  if (equalJson(desired, base)) return cloneJson(current);
+  if (Array.isArray(base) || Array.isArray(desired) || Array.isArray(current)) {
+    const b = Array.isArray(base) ? base : [];
+    const d = Array.isArray(desired) ? desired : [];
+    const c = Array.isArray(current) ? current : [];
+    const keyed = [...b, ...d, ...c].every(item => item && typeof item === 'object' && !Array.isArray(item) && item.id);
+    if (keyed) {
+      const baseMap = new Map(b.map(item => [String(item.id), item]));
+      const desiredMap = new Map(d.map(item => [String(item.id), item]));
+      const currentMap = new Map(c.map(item => [String(item.id), item]));
+      const result = [];
+      for (const item of d) {
+        const id = String(item.id);
+        const before = baseMap.get(id);
+        const latest = currentMap.get(id);
+        if (!before) {
+          result.push(latest ? mergeConcurrent({}, item, latest, path + '[]') : cloneJson(item));
+        } else if (!equalJson(item, before)) {
+          result.push(latest ? mergeConcurrent(before, item, latest, path + '[]') : cloneJson(item));
+        } else if (latest) {
+          result.push(cloneJson(latest));
+        }
+      }
+      for (const item of c) {
+        const id = String(item.id);
+        if (desiredMap.has(id)) continue;
+        if (!baseMap.has(id)) result.push(cloneJson(item));
+        else if (!equalJson(item, baseMap.get(id))) result.push(cloneJson(item));
+      }
+      return result;
+    }
+    if (path.endsWith('.socialLinks') || path.endsWith('.sources')) {
+      return [...new Set([...c, ...d])];
+    }
+    return cloneJson(desired);
+  }
+
+  if (base && desired && current &&
+      typeof base === 'object' && typeof desired === 'object' && typeof current === 'object' &&
+      !Array.isArray(base) && !Array.isArray(desired) && !Array.isArray(current)) {
+    const result = cloneJson(current);
+    if (path === 'researchUsage' || path === 'generationUsage') {
+      const keys = new Set([...Object.keys(base), ...Object.keys(desired)]);
+      for (const key of keys) {
+        const before = Number(base[key] || 0);
+        const after = Number(desired[key] || 0);
+        if (after !== before) result[key] = Math.max(0, Number(current[key] || 0) + (after - before));
+      }
+      return result;
+    }
+    const keys = new Set([...Object.keys(base), ...Object.keys(desired)]);
+    for (const key of keys) {
+      const hadBefore = Object.prototype.hasOwnProperty.call(base, key);
+      const hasDesired = Object.prototype.hasOwnProperty.call(desired, key);
+      const hasCurrent = Object.prototype.hasOwnProperty.call(current, key);
+      if (hadBefore === hasDesired && (!hadBefore || equalJson(base[key], desired[key]))) continue;
+      if (!hasDesired) {
+        if (hasCurrent && equalJson(current[key], base[key])) delete result[key];
+        continue;
+      }
+      if (!hasCurrent) {
+        result[key] = cloneJson(desired[key]);
+      } else {
+        result[key] = mergeConcurrent(
+          hadBefore ? base[key] : undefined,
+          desired[key],
+          current[key],
+          path ? path + '.' + key : key
+        );
+      }
+    }
+    return result;
+  }
+  return cloneJson(desired);
+}
+
+function applyObjectInPlace(target, source) {
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(source, key)) delete target[key];
+  }
+  for (const [key, value] of Object.entries(source)) {
+    if (Array.isArray(value) && Array.isArray(target[key])) {
+      applyArrayInPlace(target[key], value);
+    } else if (value && typeof value === 'object' && !Array.isArray(value) &&
+               target[key] && typeof target[key] === 'object' && !Array.isArray(target[key])) {
+      applyObjectInPlace(target[key], value);
+    } else {
+      target[key] = cloneJson(value);
+    }
+  }
+}
+
+function applyArrayInPlace(target, source) {
+  const keyed = source.every(item => item && typeof item === 'object' && !Array.isArray(item) && item.id);
+  if (!keyed) {
+    target.splice(0, target.length, ...cloneJson(source));
+    return;
+  }
+  const existing = new Map(target.map(item => [String(item.id), item]));
+  const next = source.map(item => {
+    const found = existing.get(String(item.id));
+    if (found) {
+      applyObjectInPlace(found, item);
+      return found;
+    }
+    return cloneJson(item);
+  });
+  target.splice(0, target.length, ...next);
+}
+
 export async function readState() {
   try {
     const result = await get(STATE_PATH, { access: 'private' });
-    if (!result) return emptyState();
+    if (!result) {
+      const state = emptyState();
+      state._storageSnapshot = cloneJson(storagePayload(state));
+      return state;
+    }
     const raw = await new Response(result.stream).text();
     const parsed = JSON.parse(raw);
-    return { ...emptyState(), ...parsed, _storageEtag: result.blob?.etag || null };
+    const state = { ...emptyState(), ...parsed, _storageEtag: result.blob?.etag || null };
+    state._storageSnapshot = cloneJson(storagePayload(state));
+    return state;
   } catch (error) {
     const message = String(error?.message || error);
-    if (/not.?found|does not exist|404|blob_not_found/i.test(message)) return emptyState();
+    if (/not.?found|does not exist|404|blob_not_found/i.test(message)) {
+      const state = emptyState();
+      state._storageSnapshot = cloneJson(storagePayload(state));
+      return state;
+    }
     throw error;
   }
 }
 
 export async function writeState(state) {
-  state.updatedAt = new Date().toISOString();
-  const etag = state._storageEtag || null;
-  const payload = { ...state };
-  delete payload._storageEtag;
-  const result = await put(STATE_PATH, JSON.stringify(payload), {
-    access: 'private',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: 'application/json; charset=utf-8',
-    ...(etag ? { ifMatch: etag } : {})
-  });
-  state._storageEtag = result.etag || null;
+  let base = cloneJson(state._storageSnapshot || emptyState());
+  let desired = storagePayload(state);
+  let etag = state._storageEtag || null;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    desired.updatedAt = new Date().toISOString();
+    try {
+      const result = await put(STATE_PATH, JSON.stringify(desired), {
+        access: 'private',
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: 'application/json; charset=utf-8',
+        ...(etag ? { ifMatch: etag } : {})
+      });
+      applyObjectInPlace(state, desired);
+      state._storageEtag = result.etag || null;
+      state._storageSnapshot = cloneJson(desired);
+      return state;
+    } catch (error) {
+      const message = String(error?.message || error);
+      if (!/precondition failed|etag mismatch|\b412\b/i.test(message) || attempt === 4) throw error;
+
+      // Another request wrote the workspace after this request read it.
+      // Re-read, merge this request's field-level changes onto the newest
+      // state, preserve prospect/payment rows, then retry with the new ETag.
+      const latest = await readState();
+      const latestPayload = storagePayload(latest);
+      const rebased = mergeConcurrent(base, desired, latestPayload);
+      applyObjectInPlace(state, rebased);
+      base = latestPayload;
+      desired = storagePayload(state);
+      etag = latest._storageEtag || null;
+      state._storageEtag = etag;
+      state._storageSnapshot = cloneJson(base);
+    }
+  }
+  throw new Error('Workspace changed repeatedly while saving. Please retry the last action.');
 }
 
 export function json(res, status, payload) {
