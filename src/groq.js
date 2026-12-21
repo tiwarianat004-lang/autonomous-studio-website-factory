@@ -1,0 +1,66 @@
+const DEFAULT_MODEL = 'openai/gpt-oss-20b';
+
+export async function groqChat({
+  prompt,
+  temperature = 0.2,
+  maxTokens = 1600,
+  jsonMode = true
+}) {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) {
+    const error = new Error('Free AI is not configured yet. Add GROQ_API_KEY from your Groq Free account to Vercel Production, then redeploy. No Vercel AI Gateway credits are required.');
+    error.statusCode = 503;
+    throw error;
+  }
+
+  const model = process.env.GROQ_MODEL || DEFAULT_MODEL;
+  let response;
+  try {
+    response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: 'user',
+            content: String(prompt || '')
+          }
+        ],
+        temperature,
+        max_tokens: maxTokens,
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {})
+      }),
+      signal: AbortSignal.timeout(25000)
+    });
+  } catch (cause) {
+    const error = new Error('Could not reach the free Groq AI service. Check the deployment network and try again.');
+    error.statusCode = 502;
+    error.cause = cause;
+    throw error;
+  }
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = response.status === 401 || response.status === 403
+      ? 'Groq rejected GROQ_API_KEY. Check the key in Vercel.'
+      : response.status === 429
+        ? 'Groq Free tier rate limit reached. Wait for the quota to reset before retrying.'
+        : 'Groq AI request failed (HTTP ' + response.status + ').';
+    const error = new Error(message);
+    error.statusCode = response.status === 429 ? 429 : (response.status === 401 || response.status === 403 ? 502 : 502);
+    throw error;
+  }
+
+  const content = payload.choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) {
+    const error = new Error('Groq returned an empty response. Please retry once.');
+    error.statusCode = 502;
+    throw error;
+  }
+  return content;
+}
