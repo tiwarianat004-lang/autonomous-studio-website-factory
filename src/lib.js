@@ -346,7 +346,7 @@ function renderCafeWebsite(lead, site, palette) {
     'https://images.unsplash.com/photo-1493857671505-72967e2e2760?auto=format&fit=crop&w=900&q=85'
   ];
   const businessImages = (Array.isArray(site.imageAssets) ? site.imageAssets : [])
-    .filter(asset => asset && /^https?:\\/\\//i.test(String(asset.url || '')))
+    .filter(asset => asset && (String(asset.url || '').startsWith('https://') || String(asset.url || '').startsWith('http://')))
     .slice(0, 8);
   const imageAt = index => businessImages[index]?.url || fallbackImages[index % fallbackImages.length];
   const heroImage = imageAt(0);
