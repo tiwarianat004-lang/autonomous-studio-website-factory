@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#101719">
+  <title>Autonomous Studio — AI Website Factory</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="loginView" class="login-shell">
+    <div class="login-card">
+      <div class="brand-mark">AS</div>
+      <div class="eyebrow">PRIVATE OWNER WORKSPACE</div>
+      <h1>Autonomous Studio</h1>
+      <p class="muted">Your AI-powered website sales and delivery workspace.</p>
+      <form id="loginForm">
+        <label for="ownerPassword">Owner password</label>
+        <input id="ownerPassword" type="password" autocomplete="current-password" required placeholder="Enter your owner password">
+        <button class="button primary full" type="submit">Sign in <span>→</span></button>
+      </form>
+      <p id="loginError" class="error"></p>
+      <div class="login-foot">Owner access only · Secure session · Private project data</div>
+    </div>
+  </div>
+
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand-row"><div class="brand-mark small">AS</div><div><b>Autonomous Studio</b><small>WEBSITE FACTORY</small></div></div>
+      <div class="nav-label">WORKSPACE</div>
+      <a class="nav-link active" href="#overview"><span>◫</span> Overview</a>
+      <a class="nav-link" href="#discovery"><span>◎</span> Business discovery</a>
+      <a class="nav-link" href="#prospects"><span>▤</span> Prospects & projects</a>
+      <a class="nav-link" href="#factory"><span>✦</span> AI website factory</a>
+      <a class="nav-link" href="#revenue"><span>↗</span> Revenue</a>
+      <div class="sidebar-bottom"><div class="online-dot"></div><div><b>Owner workspace</b><small>Private access enabled</small></div><button id="logoutBtn" class="icon-button" title="Sign out">↪</button></div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar"><div><div class="eyebrow">BUSINESS DEVELOPMENT / WEBSITE SALES</div><h1>AI Website Factory</h1><p class="muted">Find prospects, create tailored demos and manage each sale.</p></div><div class="top-actions"><span class="status-pill"><i></i> AI ready when configured</span><button id="refreshBtn" class="button ghost">↻ Refresh</button></div></header>
+
+      <section id="overview" class="stats-grid">
+        <div class="stat-card"><span>Prospects</span><strong id="statProspects">0</strong><small>In your pipeline</small></div>
+        <div class="stat-card"><span>AI websites</span><strong id="statGenerated">0</strong><small>Generated previews</small></div>
+        <div class="stat-card"><span>Quotes</span><strong id="statQuotes">0</strong><small>Client-approved interest</small></div>
+        <div class="stat-card accent"><span>Received revenue</span><strong id="statRevenue">₹0</strong><small>Actual payments only · INR</small></div>
+      </section>
+
+      <section id="discovery" class="panel discovery-panel">
+        <div class="panel-heading"><div><div class="eyebrow">GLOBAL LEAD FINDER</div><h2>Discover local businesses</h2><p class="muted">Search a city and category using TomTom business and place data.</p></div><span class="tag">User-triggered search</span></div>
+        <form id="discoveryForm" class="discovery-form">
+          <div class="field"><label>City or area</label><input id="searchCity" required placeholder="e.g. Manchester"></div>
+          <div class="field"><label>Country</label><input id="searchCountry" required placeholder="e.g. United Kingdom"></div>
+          <div class="field"><label>Business category</label><select id="searchCategory"><option>Cafe</option><option>Restaurant</option><option>Bakery</option><option>Salon</option><option>Gym</option><option>Mechanic</option><option>Hotel</option><option>Florist</option><option>Boutique</option><option>Other</option></select></div>
+          <button class="button primary search-button" type="submit">Find businesses <span>→</span></button>
+        </form>
+        <div class="lead-filters" aria-label="Lead filters">
+          <label><input id="filterNoWebsite" type="checkbox" checked> Only show businesses with no website URL listed</label>
+          <label><input id="filterRequireContact" type="checkbox" checked> Require a public phone number (TomTom Search field)</label>
+          <label><input id="filterExcludeBrands" type="checkbox" checked> Hide TomTom-listed brands and common chains</label>
+        </div>
+        <div id="discoveryStatus" class="notice muted">Default search prioritises businesses with no website URL listed, a public phone number and no listed chain brand. Standard TomTom Search does not return email or social links. Verify every lead before outreach.</div>
+        <div class="map-results-layout">
+          <div id="discoveryResults" class="discovery-results empty-state">Your business matches will appear here.</div>
+          <div class="map-frame"><iframe id="mapFrame" title="OpenStreetMap results map" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" src="about:blank"></iframe><div class="map-credit">© OpenStreetMap contributors · ODbL</div></div>
+        </div>
+        <div class="source-note">Business search results are supplied by TomTom (© TomTom). The embedded map uses OpenStreetMap (© OpenStreetMap contributors). A missing website URL in a TomTom result is not proof that a business has no website. Verify the official website manually before outreach. <a href="https://www.tomtom.com/en-us/legal/copyrights/" target="_blank" rel="noreferrer">TomTom copyright information</a>.</div>
+      </section>
+
+      <section id="prospects" class="workspace-grid">
+        <div class="panel prospect-panel"><div class="panel-heading"><div><div class="eyebrow">SALES PIPELINE</div><h2>Your prospects</h2></div><span id="prospectCount" class="count-pill">0</span></div><form id="manualProspectForm" class="manual-form"><div class="field"><label>Business name</label><input id="manualName" required maxlength="120" placeholder="Business name"></div><div class="field"><label>Category</label><select id="manualCategory"><option>Cafe</option><option>Restaurant</option><option>Bakery</option><option>Salon</option><option>Gym</option><option>Mechanic</option><option>Hotel</option><option>Florist</option><option>Boutique</option><option>Other</option></select></div><div class="field"><label>City</label><input id="manualCity" placeholder="City"></div><div class="field"><label>Country</label><input id="manualCountry" required placeholder="Country"></div><div class="field"><label>Public business email (optional)</label><input id="manualEmail" type="email" placeholder="hello@business.com"></div><div class="field"><label>Business phone (optional)</label><input id="manualPhone" placeholder="Phone"></div><div class="field"><label>Public social profile URLs (optional, comma-separated)</label><input id="manualSocialLinks" placeholder="https://instagram.com/business"></div><div class="field"><label>Website (optional)</label><input id="manualWebsite" type="url" placeholder="https://example.com"></div><button class="button ghost small" type="submit">+ Add prospect manually</button></form><div id="prospectList" class="prospect-list empty-state">No prospects yet. Search for businesses above or add one manually.</div></div>
+        <div id="factory" class="panel detail-panel"><div class="panel-heading"><div><div class="eyebrow">AI WEBSITE FACTORY</div><h2 id="selectedName">Select a prospect</h2></div><span id="selectedStage" class="tag">No selection</span></div><div id="selectedDetails" class="empty-state">Select a business from your pipeline to verify its website, generate a demo and manage the sale.</div></div>
+      </section>
+
+      <section id="revenue" class="panel revenue-panel"><div class="panel-heading"><div><div class="eyebrow">FINANCIAL TRACKER</div><h2>Payments received</h2><p class="muted">Quotes and unpaid invoices are not counted as revenue.</p></div><strong id="revenueTotal" class="revenue-total">₹0</strong></div><div id="paymentsList" class="payments-list empty-state">No payments recorded yet.</div></section>
+      <footer class="app-footer">Autonomous Studio · Website sales workspace · AI-generated copy requires owner review before client use.</footer>
+    </main>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
