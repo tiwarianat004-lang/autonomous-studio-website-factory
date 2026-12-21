@@ -33,8 +33,9 @@ export async function groqChat({
         ],
         temperature,
         max_completion_tokens: maxTokens,
-        ...(jsonMode ? { response_format: { type: 'json_object' }, reasoning_format: 'hidden' } : {}),
-        reasoning_effort: 'medium'
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        include_reasoning: false,
+        reasoning_effort: 'low'
       }),
       signal: AbortSignal.timeout(25000)
     });
@@ -47,11 +48,13 @@ export async function groqChat({
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const providerMessage = String(payload.error?.message || payload.message || '').replace(/[\\r\\n]+/g, ' ').slice(0, 240);
+    const retryAfter = Number(response.headers.get('retry-after') || 0);
     const message = response.status === 401 || response.status === 403
       ? 'Groq rejected GROQ_API_KEY. Check the key in Vercel.'
       : response.status === 429
-        ? 'Groq Free tier rate limit reached. Wait for the quota to reset before retrying.'
-        : 'Groq AI request failed (HTTP ' + response.status + ').';
+        ? 'Groq Free tier rate limit reached.' + (retryAfter > 0 ? ' Retry after about ' + retryAfter + ' seconds.' : ' Wait for the quota window to reset.') + (providerMessage ? ' Details: ' + providerMessage : '')
+        : 'Groq AI request failed (HTTP ' + response.status + ').' + (providerMessage ? ' Details: ' + providerMessage : '');
     const error = new Error(message);
     error.statusCode = response.status === 429 ? 429 : (response.status === 401 || response.status === 403 ? 502 : 502);
     throw error;
