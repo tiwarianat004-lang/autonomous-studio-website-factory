@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "vercel dev",
     "credentials": "node scripts/generate-owner-credentials.mjs",
-    "check": "node --check app.js && node --check src/lib.js && node --check src/tomtom.js && node --check src/api.js && node --check \"api/[...path].js\" && node --check \"api/preview/[slug].js\"",
+    "check": "node --check app.js && node --check src/lib.js && node --check src/tomtom.js && node --check src/research.js && node --check src/api.js && node --check \"api/[...path].js\" && node --check \"api/preview/[slug].js\"",
     "build": "npm run check"
   }
 }
