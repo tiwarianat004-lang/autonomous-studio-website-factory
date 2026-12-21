@@ -100,6 +100,7 @@ export async function data(req, res) {
       sourceLicense: safeString(body.sourceLicense, 60),
       osmAttribution: body.sourceLicense === 'ODbL' ? '© OpenStreetMap contributors · ODbL' : '',
       email: safeString(body.email, 180), phone: safeString(body.phone, 60),
+      socialLinks: Array.isArray(body.socialLinks) ? body.socialLinks.slice(0, 8).map(item => safeWebsite(item)).filter(Boolean) : [],
       currency: pricing.currency, basePrice: pricing.amount,
       quoteAmount: null, quoteCurrency: pricing.currency,
       stage: 'prospect', contactStatus: 'not_contacted', contactBasis: 'not_reviewed',
@@ -123,7 +124,7 @@ export async function discover(req, res) {
   if (!city || !country) return json(res, 400, { error: 'Enter both a city and country.' });
 
   try {
-    const result = await searchTomTomBusinesses({ city, country, category });
+    const result = await searchTomTomBusinesses({ city, country, category, filters: body.filters || {} });
     return json(res, 200, result);
   } catch (error) {
     console.error('TomTom business discovery failed:', error?.message || error);
