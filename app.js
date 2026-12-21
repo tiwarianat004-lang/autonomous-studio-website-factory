@@ -84,9 +84,28 @@ function renderSelected() {
     '<div class="field"><label>Public business phone</label><input id="contactPhone" value="' + esc(p.phone || '') + '" placeholder="+44…"></div>' +
     '<div class="field"><label>Public social profile URLs (comma-separated)</label><input id="contactSocialLinks" value="' + esc((p.socialLinks || []).join(', ')) + '" placeholder="https://instagram.com/business"></div>' +
     '<button class="button ghost small" data-action="save-contacts">Save contact details</button>';
+  const research = p.websiteResearch || null;
+  const researchVerdict = research?.verdict === 'website_found' ? 'Likely official website found'
+    : research?.verdict === 'no_website_found' ? 'No official website found in online research'
+    : research?.verdict === 'uncertain' ? 'Research inconclusive' : 'Not researched yet';
+  const researchSources = (Array.isArray(research?.sources) ? research.sources : []).slice(0, 6).map(source =>
+    '<a href="' + esc(source.url) + '" target="_blank" rel="noreferrer">' + esc(source.title || source.url) + ' ↗</a>'
+  ).join('<span class="research-separator"> · </span>');
+  const researchPanel = research
+    ? '<div class="research-report"><div class="research-report-top"><b>' + esc(researchVerdict) + '</b><span>' + Number(research.confidence || 0) + '% confidence</span></div>' +
+      '<p>' + esc(research.summary || research.reason || 'No summary supplied.') + '</p>' +
+      '<small>Checked ' + esc(research.researchAt ? new Date(research.researchAt).toLocaleString() : 'recently') +
+      ' · ' + Number(research.searchResultCount || 0) + ' web results · ' + Number(research.extractPagesReviewed || 0) + ' pages inspected</small>' +
+      (research.officialWebsite ? '<p><b>Website candidate:</b> <a href="' + esc(research.officialWebsite) + '" target="_blank" rel="noreferrer">' + esc(research.officialWebsite) + ' ↗</a></p>' : '') +
+      (researchSources ? '<div class="research-sources"><b>Evidence sources</b><div>' + researchSources + '</div></div>' : '') +
+      ((research.limitations || []).length ? '<details class="research-limitations"><summary>Limitations and checks</summary><ul>' + research.limitations.slice(0, 5).map(item => '<li>' + esc(item) + '</li>').join('') + '</ul></details>' : '') +
+      (research.verdict === 'no_website_found' ? '<button class="button primary small" data-action="confirm-no-website">Confirm no website after review</button>' : '') +
+      '</div>'
+    : '<div class="research-report research-empty"><b>AI online research not run yet</b><p>Search the web for this exact business, inspect likely website pages, check public listings and social profiles, and collect publicly listed business contact details.</p></div>';
+
   $('selectedDetails').className = '';
   $('selectedDetails').innerHTML = '<div class="detail-layout">' +
-    '<div class="detail-section"><h3>01 · Business information</h3><div class="price-hint">' + esc([p.category,p.city,p.country].filter(Boolean).join(' · ')) + '</div><div class="lead-contact">' + businessContacts + '</div>' + contactEditor + '<div class="field"><label>Website URL (if one exists)</label><input id="verifyWebsiteUrl" value="' + esc(p.websiteUrl || '') + '" placeholder="https://business.com"></div><div class="field"><label>Verification evidence / note</label><textarea id="verifyEvidence" placeholder="Where did you check, and when? A missing website URL in TomTom is not proof that no website exists.">' + esc(p.websiteEvidence || '') + '</textarea></div><div class="field"><label>Website status</label><select id="verifyStatus"><option value="needs_manual_check">Needs manual verification</option><option value="no_website_verified" ' + (p.websiteStatus === 'no_website_verified' ? 'selected' : '') + '>I verified: no website found</option><option value="website_found" ' + (p.websiteStatus === 'website_found' ? 'selected' : '') + '>Website exists</option></select></div><button class="button ghost small" data-action="verify-website">Save website check</button><div class="price-hint">Current status: ' + esc(p.websiteStatus || 'not verified') + '</div><hr><h3>02 · AI website concept</h3><div class="price-hint">AI uses only the business facts in this record. Review all generated copy before sharing.</div><button class="button primary" data-action="generate">✦ Generate full website</button>' + preview + '</div>' +
+    '<div class="detail-section"><h3>01 · Business information</h3><div class="price-hint">' + esc([p.category,p.city,p.country].filter(Boolean).join(' · ')) + '</div><div class="lead-contact">' + businessContacts + '</div>' + contactEditor + '<div class="research-action"><button class="button primary small" data-action="research">✦ Run AI website & contact research</button><div class="price-hint">Uses web search + AI analysis. Final website status remains under your review.</div></div>' + researchPanel + '<div class="field"><label>Website URL (if one exists)</label><input id="verifyWebsiteUrl" value="' + esc(p.websiteUrl || '') + '" placeholder="https://business.com"></div><div class="field"><label>Verification evidence / note</label><textarea id="verifyEvidence" placeholder="Where did you check, and when? A missing website URL in TomTom is not proof that no website exists.">' + esc(p.websiteEvidence || '') + '</textarea></div><div class="field"><label>Website status</label><select id="verifyStatus"><option value="needs_manual_check">Needs manual verification</option><option value="no_website_verified" ' + (p.websiteStatus === 'no_website_verified' ? 'selected' : '') + '>I verified: no website found</option><option value="website_found" ' + (p.websiteStatus === 'website_found' ? 'selected' : '') + '>Website exists</option></select></div><button class="button ghost small" data-action="verify-website">Save website check</button><div class="price-hint">Current status: ' + esc(p.websiteStatus || 'not verified') + '</div><hr><h3>02 · AI website concept</h3><div class="price-hint">AI uses only the business facts in this record. Review all generated copy before sharing.</div><button class="button primary" data-action="generate">✦ Generate full website</button>' + preview + '</div>' +
     '<div class="detail-section"><h3>03 · Outreach and client response</h3><div class="price-hint">Contact status: ' + esc(contactStatus.replaceAll('_',' ')) + (p.suppressed ? ' · SUPPRESSED' : '') + '</div><div class="field"><label>Contact method / basis reviewed</label><input id="contactBasisNote" value="' + esc(p.contactBasisNote || '') + '" placeholder="e.g. public business enquiry email, relevant B2B contact"></div><button class="button ghost small" data-action="contact-basis">Confirm contact review</button><div class="detail-actions"><button class="button ghost small" data-action="draft" ' + (p.suppressed ? 'disabled' : '') + '>Create outreach draft</button><button class="button ghost small" data-action="interested">Mark interested</button><button class="button ghost small" data-action="no-response">Record no response</button><button class="button danger small" data-action="reject">Declined / opt out</button></div><p class="price-hint">No-response follow-ups used: ' + Number(p.followUps || 0) + '/2. A rejection/opt-out blocks further drafts.</p>' + draft + '<hr><h3>04 · Quote and project</h3><div class="price-hint">Default base: ' + money(p.basePrice, p.currency) + ' · Domain and hosting extra. You approve negotiated prices.</div><div class="field"><label>Quote amount (' + esc(p.currency) + ')</label><input id="quoteAmount" type="number" min="1" step="1" value="' + esc(p.quoteAmount || p.basePrice) + '"></div><button class="button ghost small" data-action="quote">Save quote</button> ' + (p.quoteAmount ? '<button class="button ghost small" data-action="won">Mark accepted / won</button>' : '') + '<div class="field" style="margin-top:12px"><label>Payment received (' + esc(p.quoteCurrency || p.currency) + ')</label><input id="paymentAmount" type="number" min="0.01" step="0.01" placeholder="Amount actually received"></div><div class="field"><label>Conversion to INR (1 ' + esc(p.quoteCurrency || p.currency) + ' = ? INR)</label><input id="inrRate" type="number" min="0.0001" step="0.0001" value="' + (p.quoteCurrency === 'INR' || p.currency === 'INR' ? '1' : '') + '" placeholder="Enter current rate"></div><button class="button primary small" data-action="payment">Record received payment</button> <button class="button ghost small" data-action="delivered">Mark delivered</button></div>' +
     '</div><div class="source-note">Source: ' + esc(p.source || 'Manual') + (p.sourceLicense === 'ODbL' ? ' · © OpenStreetMap contributors · ODbL' : (p.sourceLicense === 'TomTom' ? ' · © TomTom' : '')) + (p.sourceUrl ? ' · <a href="' + esc(p.sourceUrl) + '" target="_blank" rel="noreferrer">Source record</a>' : '') + '</div>';
 }
@@ -181,7 +200,23 @@ $('selectedDetails').addEventListener('click', async e => {
   const button=e.target.closest('[data-action]'); if(!button)return;
   const p=selectedLead(); if(!p)return; const op=button.dataset.action;
   try {
-    if(op==='save-contacts') {
+    if(op==='research') {
+      setBusy(button,true,'Researching online');
+      const result = await api('research','POST',{prospectId:p.id});
+      await refresh();
+      const verdictText = result.report?.verdict === 'website_found' ? 'A likely official website was found.'
+        : result.report?.verdict === 'no_website_found' ? 'No official website was found in the search evidence. Please review before confirming.'
+        : 'Research was inconclusive. Review the evidence.';
+      showToast(verdictText + ' ' + (result.remainingToday ?? '') + ' research runs left today.');
+    } else if(op==='confirm-no-website') {
+      if(!confirm('Confirm that you reviewed the AI evidence and independently checked that this business has no official website?')) return;
+      const report = p.websiteResearch || {};
+      const evidence = 'AI online research on ' + (report.researchAt || new Date().toISOString()) + ': ' +
+        (report.summary || report.reason || 'No official website found in indexed web results.') +
+        ' Sources: ' + (report.sources || []).map(item => item.url).join(' | ');
+      await api('action','POST',{op:'updateWebsiteCheck',prospectId:p.id,status:'no_website_verified',websiteUrl:'',evidence});
+      await refresh(); showToast('Website absence verified by owner. You can now generate a concept.');
+    } else if(op==='save-contacts') {
       await api('action','POST',{
         op:'updateContactDetails',prospectId:p.id,
         email:$('contactEmail').value,phone:$('contactPhone').value,
