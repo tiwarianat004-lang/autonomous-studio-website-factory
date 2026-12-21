@@ -233,7 +233,17 @@ export async function action(req, res) {
   if (!lead) return json(res, 404, { error: 'Prospect not found.' });
   const op = safeString(body.op, 50);
 
-  if (op === 'updateWebsiteCheck') {
+  if (op === 'updateContactDetails') {
+    const email = safeString(body.email, 180);
+    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return json(res, 400, { error: 'Enter a valid public business email address.' });
+    }
+    lead.email = email;
+    lead.phone = safeString(body.phone, 60);
+    lead.socialLinks = Array.isArray(body.socialLinks)
+      ? body.socialLinks.slice(0, 8).map(item => safeWebsite(item)).filter(Boolean)
+      : [];
+  } else if (op === 'updateWebsiteCheck') {
     const evidence = safeString(body.evidence, 1000);
     const requestedStatus = safeString(body.status, 40);
     if (requestedStatus === 'no_website_verified' && evidence.length < 12) return json(res, 400, { error: 'Add a short note describing where and when you checked before marking no website found.' });
