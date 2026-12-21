@@ -167,7 +167,7 @@ $('manualProspectForm').addEventListener('submit', async e => {
     const result = await api('data','POST',{
       op:'createProspect', name:$('manualName').value, category:$('manualCategory').value,
       city:$('manualCity').value, country:$('manualCountry').value,
-      email:$('manualEmail').value, phone:$('manualPhone').value, websiteUrl:$('manualWebsite').value,
+      email:$('manualEmail').value, phone:$('manualPhone').value, socialLinks:$('manualSocialLinks').value.split(',').map(value => value.trim()).filter(Boolean), websiteUrl:$('manualWebsite').value,
       source:'Manually researched prospect'
     });
     $('manualProspectForm').reset(); selectedId = result.prospect.id; await refresh();
