@@ -163,7 +163,7 @@ export async function research(req, res) {
   const used = Number(state.researchUsage?.[day] || 0);
   const limit = Math.max(1, Math.min(20, Number(process.env.MAX_LEAD_RESEARCH_PER_DAY || 8)));
   if (used >= limit) {
-    return json(res, 429, { error: 'Daily online-research limit reached (' + limit + '). Review Tavily usage before increasing this limit.' });
+    return json(res, 429, { error: 'Daily online-research limit reached (' + limit + '). Try again after the daily allowance resets.' });
   }
 
   state.researchUsage = state.researchUsage || {};
@@ -190,8 +190,16 @@ export async function research(req, res) {
     return json(res, 200, { ok: true, report, prospect: publicProspect(lead), remainingToday: limit - used - 1 });
   } catch (error) {
     console.error('AI prospect research failed:', error?.message || error);
+    try {
+      const latestState = await readState();
+      latestState.researchUsage = latestState.researchUsage || {};
+      latestState.researchUsage[day] = Math.max(0, Number(latestState.researchUsage[day] || 0) - 1);
+      await writeState(latestState);
+    } catch (refundError) {
+      console.error('Could not refund failed research quota:', refundError?.message || refundError);
+    }
     return json(res, Number(error?.statusCode) || 502, {
-      error: error?.message || 'AI online research failed. Check Tavily and AI Gateway configuration.'
+      error: error?.message || 'AI online research failed. Check Tavily and GROQ_API_KEY configuration.'
     });
   }
 }
