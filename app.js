@@ -142,7 +142,7 @@ $('discoveryForm').addEventListener('submit', async e => {
     searchResults = data.results || [];
     researchOffset = 0;
     $('qualifyResultsBtn').disabled = !searchResults.length;
-    $('discoveryAiStatus').textContent = 'No AI research run for this search yet. Results are not saved as prospects.';
+    $('discoveryAiStatus').textContent = 'AI investigates one business per click to stay within free-tier limits. Results are not saved as prospects.';
     $('discoveryStatus').textContent = searchResults.length + ' potential leads from ' + (data.rawResultCount || 0) + ' TomTom records near ' + data.location + '. ' + data.note;
     $('mapFrame').src = data.mapUrl;
     renderDiscovery();
@@ -193,7 +193,7 @@ async function runDiscoveryAiBatch() {
   if (!searchResults.length) return;
   const button = $('qualifyResultsBtn');
   setBusy(button,true,'AI researching');
-  $('discoveryAiStatus').textContent = 'Investigating the next businesses directly from search results. You do not need to add prospects first.';
+  $('discoveryAiStatus').textContent = 'Investigating the next business directly from search results. You do not need to add prospects first.';
   try {
     const data = await api('qualify','POST',{
       city:$('searchCity').value,
@@ -218,14 +218,14 @@ async function runDiscoveryAiBatch() {
     $('discoveryAiStatus').textContent = data.successCount + ' businesses AI-researched · ' + data.failedCount + ' failed · ' + data.remainingToday + ' research runs remaining today. Results are still in discovery, not Prospects.';
     $('discoveryStatus').textContent = data.note || $('discoveryStatus').textContent;
     renderDiscovery();
-    showToast('AI research batch completed: ' + data.successCount + ' successful, ' + data.failedCount + ' failed.');
+    showToast('AI research completed for ' + data.successCount + ' business; ' + data.failedCount + ' failed.');
   } catch (error) {
     $('discoveryAiStatus').textContent = error.message;
     showToast(error.message,true);
   } finally {
     setBusy(button,false);
     button.disabled = researchOffset >= searchResults.length || !searchResults.length;
-    if (!button.disabled) button.textContent = '✦ AI research next batch';
+    if (!button.disabled) button.textContent = '✦ Research next business';
   }
 }
 
