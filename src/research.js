@@ -142,8 +142,8 @@ export async function researchBusinessOnline(lead) {
   const searchResponses = await Promise.allSettled(queries.map(query => postTavily('search', apiKey, {
     query,
     search_depth: 'basic',
-    max_results: 7,
-    chunks_per_source: 2,
+    max_results: 4,
+    chunks_per_source: 1,
     include_answer: false,
     include_raw_content: false,
     include_usage: true,
@@ -168,17 +168,17 @@ export async function researchBusinessOnline(lead) {
       if (!url) continue;
       const previous = byUrl.get(url) || { url, title: '', content: '', score: 0, publishedDate: '', favicon: '' };
       previous.title = previous.title || text(result.title, 180);
-      previous.content = text([previous.content, result.content].filter(Boolean).join('\n'), 2600);
+      previous.content = text([previous.content, result.content].filter(Boolean).join('\n'), 1200);
       previous.score = Math.max(previous.score, Number(result.score) || 0);
       previous.publishedDate = previous.publishedDate || text(result.published_date, 60);
       previous.favicon = previous.favicon || validHttpUrl(result.favicon);
       byUrl.set(url, previous);
     }
   }
-  const webResults = [...byUrl.values()].sort((a,b) => b.score - a.score).slice(0, 18);
+  const webResults = [...byUrl.values()].sort((a,b) => b.score - a.score).slice(0, 9);
   const websiteCandidates = webResults
     .filter(item => !isSocialUrl(item.url) && !isDirectoryUrl(item.url))
-    .slice(0, 3)
+    .slice(0, 2)
     .map(item => item.url);
 
   let extracted = [];
@@ -198,7 +198,7 @@ export async function researchBusinessOnline(lead) {
       extractCredits = Number(response.usage?.credits || 0);
       extracted = (Array.isArray(response.results) ? response.results : []).map(item => ({
         url: validHttpUrl(item.url),
-        content: text(item.raw_content, 4200)
+        content: text(item.raw_content, 1600)
       })).filter(item => item.url && item.content);
       if (Array.isArray(response.failed_results) && response.failed_results.length) {
         extractError = response.failed_results.map(item => text(item.error, 120)).filter(Boolean).join('; ');
@@ -211,7 +211,7 @@ export async function researchBusinessOnline(lead) {
   const evidenceText = [
     ...webResults.map(item => item.title + '\n' + item.url + '\n' + item.content),
     ...extracted.map(item => 'EXTRACTED PAGE ' + item.url + '\n' + item.content)
-  ].join('\n\n---\n\n').slice(0, 30000);
+  ].join('\n\n---\n\n').slice(0, 10000);
 
   const knownUrls = unique([...webResults.map(item => item.url), ...extracted.map(item => item.url)]);
   const publicSocialUrls = socialCandidates(evidenceText, webResults.map(item => item.url));
@@ -246,7 +246,7 @@ export async function researchBusinessOnline(lead) {
   const aiText = await groqChat({
     prompt,
     temperature: 0.1,
-    maxTokens: 1700,
+    maxTokens: 1000,
     jsonMode: true
   });
   const parsed = extractJson(aiText);
