@@ -166,44 +166,37 @@ export async function readState() {
   }
 }
 
+let workspaceWriteQueue = Promise.resolve();
+
 export async function writeState(state) {
-  let base = cloneJson(state._storageSnapshot || emptyState());
-  let desired = storagePayload(state);
-  let etag = state._storageEtag || null;
+  // This is a single-owner workspace. Serialize writes within each warm
+  // function instance, read the latest private Blob version from origin,
+  // merge this request's changes, and overwrite without a stale If-Match
+  // precondition. Blob ETag preconditions were repeatedly failing in the
+  // deployed serverless runtime even after consistent reads.
+  const operation = workspaceWriteQueue.then(async () => {
+    const base = cloneJson(state._storageSnapshot || emptyState());
+    const desired = storagePayload(state);
+    const latest = await readState();
+    const latestPayload = storagePayload(latest);
+    const merged = mergeConcurrent(base, desired, latestPayload);
+    merged.updatedAt = new Date().toISOString();
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    desired.updatedAt = new Date().toISOString();
-    try {
-      const result = await put(STATE_PATH, JSON.stringify(desired), {
-        access: 'private',
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        contentType: 'application/json; charset=utf-8',
-        ...(etag ? { ifMatch: etag } : {})
-      });
-      applyObjectInPlace(state, desired);
-      state._storageEtag = result.etag || null;
-      state._storageSnapshot = cloneJson(desired);
-      return state;
-    } catch (error) {
-      const message = String(error?.message || error);
-      if (!/precondition failed|etag mismatch|\b412\b/i.test(message) || attempt === 4) throw error;
+    const result = await put(STATE_PATH, JSON.stringify(merged), {
+      access: 'private',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: 'application/json; charset=utf-8'
+    });
 
-      // Another request wrote the workspace after this request read it.
-      // Re-read, merge this request's field-level changes onto the newest
-      // state, preserve prospect/payment rows, then retry with the new ETag.
-      const latest = await readState();
-      const latestPayload = storagePayload(latest);
-      const rebased = mergeConcurrent(base, desired, latestPayload);
-      applyObjectInPlace(state, rebased);
-      base = latestPayload;
-      desired = storagePayload(state);
-      etag = latest._storageEtag || null;
-      state._storageEtag = etag;
-      state._storageSnapshot = cloneJson(base);
-    }
-  }
-  throw new Error('Workspace changed repeatedly while saving. Please retry the last action.');
+    applyObjectInPlace(state, merged);
+    state._storageEtag = result.etag || null;
+    state._storageSnapshot = cloneJson(merged);
+    return state;
+  });
+
+  workspaceWriteQueue = operation.catch(() => {});
+  return operation;
 }
 
 export function json(res, status, payload) {
