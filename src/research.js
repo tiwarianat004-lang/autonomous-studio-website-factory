@@ -5,11 +5,10 @@ const SOCIAL_HOSTS = [
   'linkedin.com', 'youtube.com', 'x.com', 'twitter.com'
 ];
 const DIRECTORY_HOSTS = [
-  'yelp.', 'tripadvisor.', 'tripadvisor.co.', 'tripadvisor.com.',
-  'google.com', 'maps.google.', 'mapquest.', 'yellowpages.',
-  'foursquare.', 'ubereats.', 'deliveroo.', 'just-eat.',
-  'doordash.', 'opentable.', 'thefork.', 'restaurantguru.',
-  'trip.com', 'booking.com', 'wikipedia.org'
+  'yelp.com', 'tripadvisor.com', 'tripadvisor.co.uk', 'google.com', 'mapquest.com', 'yellowpages.com',
+  'foursquare.com', 'ubereats.com', 'deliveroo.co.uk', 'just-eat.co.uk', 'doordash.com',
+  'opentable.com', 'thefork.com', 'restaurantguru.com', 'trip.com', 'booking.com',
+  'wikipedia.org', 'zomato.com', 'swiggy.com', 'foodpanda.com', 'grubhub.com', 'trustpilot.com'
 ];
 
 function text(value, max = 1200) {
@@ -39,7 +38,7 @@ function isSocialUrl(value) {
 
 function isDirectoryUrl(value) {
   const host = hostOf(value);
-  return DIRECTORY_HOSTS.some(domain => host === domain || host.endsWith(domain));
+  return DIRECTORY_HOSTS.some(domain => host === domain || host.endsWith('.' + domain));
 }
 
 function unique(values) {
@@ -185,6 +184,7 @@ export async function researchBusinessOnline(lead) {
 
   let extracted = [];
   let extractError = '';
+  let extractCredits = 0;
   if (websiteCandidates.length) {
     try {
       const response = await postTavily('extract', apiKey, {
@@ -193,8 +193,10 @@ export async function researchBusinessOnline(lead) {
         extract_depth: 'basic',
         chunks_per_source: 2,
         format: 'text',
-        include_favicon: false
+        include_favicon: false,
+        include_usage: true
       });
+      extractCredits = Number(response.usage?.credits || 0);
       extracted = (Array.isArray(response.results) ? response.results : []).map(item => ({
         url: validHttpUrl(item.url),
         content: text(item.raw_content, 4200)
@@ -300,7 +302,7 @@ export async function researchBusinessOnline(lead) {
     researchAt: new Date().toISOString(),
     searchQueries: queries,
     searchResultCount: webResults.length,
-    usageCredits: successful.reduce((total, item) => total + Number(item.usage?.credits || 1), 0),
+    usageCredits: successful.reduce((total, item) => total + Number(item.usage?.credits || 1), 0) + extractCredits,
     extractPagesReviewed: extracted.length
   };
 }
