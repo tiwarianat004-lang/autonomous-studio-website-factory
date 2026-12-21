@@ -59,7 +59,11 @@
           <label><input id="filterRequireContact" type="checkbox" checked> Require a public phone number (TomTom Search field)</label>
           <label><input id="filterExcludeBrands" type="checkbox" checked> Hide TomTom-listed brands and common chains</label>
         </div>
-        <div id="discoveryStatus" class="notice muted">Default search prioritises businesses with no website URL listed, a public phone number and no listed chain brand. Standard TomTom Search does not return email or social links. Verify every lead before outreach.</div>
+        <div id="discoveryStatus" class="notice muted">Search TomTom, then run AI research directly on discovery results. Prospects are only for businesses you decide to save.</div>
+        <div class="discovery-ai-toolbar">
+          <div><b>AI qualification</b><small id="discoveryAiStatus">No AI research run for this search yet.</small></div>
+          <button id="qualifyResultsBtn" class="button primary" type="button" disabled>✦ AI research next batch</button>
+        </div>
         <div class="map-results-layout">
           <div id="discoveryResults" class="discovery-results empty-state">Your business matches will appear here.</div>
           <div class="map-frame"><iframe id="mapFrame" title="OpenStreetMap results map" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" src="about:blank"></iframe><div class="map-credit">© OpenStreetMap contributors · ODbL</div></div>
