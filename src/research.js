@@ -357,8 +357,6 @@ export async function researchCafeAssets(lead) {
   }
 
   const results = Array.isArray(search.results) ? search.results : [];
-  const knownSocialHosts = (Array.isArray(lead.socialLinks) ? lead.socialLinks : [])
-    .map(hostOf).filter(Boolean);
   const officialHost = hostOf(lead.websiteUrl || lead.websiteResearch?.officialWebsite || '');
   const knownSourceUrls = Array.isArray(lead.websiteResearch?.sources)
     ? lead.websiteResearch.sources.filter(source => source && validHttpUrl(source.url)).map(source => ({
@@ -384,7 +382,7 @@ export async function researchCafeAssets(lead) {
     const social = BUSINESS_SOCIAL_HOSTS.some(domain => host === domain || host.endsWith('.' + domain));
     const trustedMatch = officialHost && host === officialHost;
     const identityMatch = likelyBusinessPage(result, name, String(lead.city || '').toLowerCase());
-    if ((trustedMatch || (social && identityMatch) || identityMatch) && !candidatePages.some(page => page.url === url)) {
+    if ((trustedMatch || (social && identityMatch) || identityMatch) && !isDirectoryUrl(url) && !candidatePages.some(page => page.url === url)) {
       candidatePages.push({ url, title: text(result.title, 180), trusted: Boolean(trustedMatch || social) });
     }
   }
