@@ -14,7 +14,7 @@ These are starting quote amounts, not automatic commitments. Scope, hosting, dom
 - Owner password login and signed HTTP-only session cookie.
 - Private prospect and payment state in Vercel Blob.
 - User-initiated TomTom Search API business discovery by city and category, with optional filters for no website URL listed, a public phone number, and TomTom-listed brands.
-- AI-assisted online website verification: three targeted Tavily web searches, extraction of up to three likely business website pages, and Vercel AI Gateway evidence classification.
+- AI-assisted online website verification: three targeted Tavily web searches, extraction of up to three likely business website pages, and Groq Free tier evidence classification.
 - Public business contact research from indexed sources: generic business email addresses, phone numbers and social profile URLs when they appear in the evidence.
 - AI research labels a business as website found, no website found in searched evidence, or uncertain; the owner must still confirm the no-website conclusion before generating a prospect website.
 - TomTom not listing a website is not proof that none exists.
@@ -30,7 +30,7 @@ These are starting quote amounts, not automatic commitments. Scope, hosting, dom
 
 This is an operational pilot, not a fully unattended sales agent. The app does not currently send email, schedule automated follow-ups, process card payments, provision customer domains, or publish a customer's final production site. It creates and hosts a review preview on the app's domain. Do not represent a draft as a finished customer site until the business has approved its facts, content, assets and scope.
 
-Business discovery uses the TomTom Search API and is user-initiated; it is not a worldwide bulk crawler. The embedded map still uses OpenStreetMap tiles and carries OpenStreetMap attribution. The standard TomTom POI Search response may include business phone and website fields, but does not provide email or social-profile links in this integration. The AI research step uses Tavily Search and Extract to find evidence from the indexed web. Discovery results can be AI-qualified directly in batches before the owner chooses which ones to save as prospects. A missing website URL from TomTom or from an individual search is not proof that no site exists; the research agent distinguishes a likely website, no website found in searched evidence, and uncertain, and always requires owner review. TomTom has separate POI-details products for richer content, and availability depends on the account's entitlement.
+Business discovery uses the TomTom Search API and is user-initiated; it is not a worldwide bulk crawler. The embedded map still uses OpenStreetMap tiles and carries OpenStreetMap attribution. The standard TomTom POI Search response may include business phone and website fields, but does not provide email or social-profile links in this integration. The AI research step uses Tavily Search and Extract to find evidence from the indexed web; Groq Free tier performs the reasoning and classification. The AI provider is configured without Vercel AI Gateway billing. Discovery results can be AI-qualified directly in batches before the owner chooses which ones to save as prospects. A missing website URL from TomTom or from an individual search is not proof that no site exists; the research agent distinguishes a likely website, no website found in searched evidence, and uncertain, and always requires owner review. TomTom has separate POI-details products for richer content, and availability depends on the account's entitlement.
 
 Use a lawful, relevant contact basis for any business outreach. Respect country-specific marketing/privacy laws and all opt-outs. The app prepares a draft but does not send it.
 
@@ -70,7 +70,8 @@ Open the local URL printed by Vercel CLI. On local HTTP, the production Secure c
 | `OWNER_PASSWORD_SALT` | 32-byte random salt encoded as hex |
 | `OWNER_PASSWORD_HASH` | scrypt hash (64 bytes, hex) of the owner password |
 | `SESSION_SECRET` | Long random secret for signing session cookies |
-| `AI_MODEL` | AI Gateway model, default `anthropic/claude-sonnet-5.5` |
+| `GROQ_API_KEY` | Secret API key from the Groq Free tier; no Vercel AI Gateway payment method is used |
+| `GROQ_MODEL` | Groq model, default `openai/gpt-oss-20b` (Free-tier rate limits apply) |
 | `MAX_WEBSITE_GENERATIONS_PER_DAY` | Daily generation guard; default 8 |
 | `TAVILY_API_KEY` | Tavily Search and Extract API key for evidence-backed website/contact research |
 | `MAX_LEAD_RESEARCH_PER_DAY` | Daily online research guard; default 8 (each run performs up to three searches and one small extraction batch) |
