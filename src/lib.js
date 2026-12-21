@@ -10,6 +10,7 @@ export function emptyState() {
     payments: [],
     geocodeCache: {},
     generationUsage: {},
+    researchUsage: {},
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
