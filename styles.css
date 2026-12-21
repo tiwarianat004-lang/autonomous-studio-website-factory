@@ -11,3 +11,23 @@
 @media(max-width:760px){.lead-filters{display:grid;grid-template-columns:1fr}.lead-filters label{border-radius:10px}}
 
 .business-card .brand-note{margin-top:5px;color:#d9b8a1}
+
+.research-action{margin:13px 0 8px;padding:12px;background:#152421;border:1px solid #365447;border-radius:11px}
+.research-action .price-hint{margin-bottom:0}
+.research-report{margin:9px 0 14px;padding:13px;background:#101b1c;border:1px solid #385347;border-radius:11px}
+.research-report-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.research-report-top b{font-size:11px;color:#a8e5c8}
+.research-report-top span{font-size:10px;color:#e4d2a0;background:#3b3424;border-radius:99px;padding:5px 8px}
+.research-report p{font-size:11px;line-height:1.6;color:#d4e1db}
+.research-report small{font-size:9px;color:#849b94;line-height:1.5}
+.research-report a{overflow-wrap:anywhere}
+.research-sources{margin-top:10px;padding-top:9px;border-top:1px solid #30413d}
+.research-sources b{font-size:10px;display:block;margin-bottom:6px}
+.research-sources div{font-size:10px;line-height:1.7}
+.research-separator{color:#587069;padding:0 3px}
+.research-limitations{margin-top:10px;color:#a4b7ad;font-size:10px}
+.research-limitations summary{cursor:pointer}
+.research-limitations ul{padding-left:18px;line-height:1.6}
+.research-empty{border-style:dashed;color:#91a59a}
+.research-empty p{margin-bottom:0}
+@media(max-width:760px){.research-report-top{align-items:flex-start}.research-report{padding:11px}}
