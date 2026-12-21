@@ -231,7 +231,7 @@ export async function qualifyDiscovery(req, res) {
     const used = Number(state.researchUsage?.[day] || 0);
     const dailyLimit = Math.max(1, Math.min(20, Number(process.env.MAX_LEAD_RESEARCH_PER_DAY || 8)));
     const offset = Math.max(0, Math.min(discovered.results.length, Number(body.offset) || 0));
-    const batchLimit = Math.max(1, Math.min(5, Number(process.env.DISCOVERY_RESEARCH_BATCH_SIZE || 3)));
+    const batchLimit = Math.max(1, Math.min(1, Number(process.env.DISCOVERY_RESEARCH_BATCH_SIZE || 1)));
     const available = Math.max(0, dailyLimit - used);
     const batch = discovered.results.slice(offset, offset + Math.min(batchLimit, available));
     if (!batch.length) {
