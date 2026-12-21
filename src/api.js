@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { generateText, gateway } from 'ai';
 import { searchTomTomBusinesses } from './tomtom.js';
+import { researchBusinessOnline } from './research.js';
 import {
   bodyJson, clearOwnerCookie, constantTimeEqual, defaultPrice, emptyState, escapeHtml,
   json, makeId, ownerSessionValid, publicProspect, readState, renderWebsite, safeString,
@@ -130,6 +131,51 @@ export async function discover(req, res) {
     console.error('TomTom business discovery failed:', error?.message || error);
     return json(res, Number(error?.statusCode) || 502, {
       error: error?.message || 'TomTom business search failed. Check the API key and try again.'
+    });
+  }
+}
+
+export async function research(req, res) {
+  if (!requireOwner(req, res)) return;
+  if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed.' });
+  const body = await bodyJson(req);
+  const state = await readState();
+  const lead = state.prospects.find(item => item.id === body.prospectId);
+  if (!lead) return json(res, 404, { error: 'Prospect not found.' });
+
+  const day = new Date().toISOString().slice(0, 10);
+  const used = Number(state.researchUsage?.[day] || 0);
+  const limit = Math.max(1, Math.min(20, Number(process.env.MAX_LEAD_RESEARCH_PER_DAY || 8)));
+  if (used >= limit) {
+    return json(res, 429, { error: 'Daily online-research limit reached (' + limit + '). Review Tavily usage before increasing this limit.' });
+  }
+
+  state.researchUsage = state.researchUsage || {};
+  state.researchUsage[day] = used + 1;
+  await writeState(state);
+
+  try {
+    const report = await researchBusinessOnline(lead);
+    lead.websiteResearch = report;
+    lead.researchedAt = report.researchAt;
+    if (report.verdict === 'website_found' && report.officialWebsite) {
+      lead.websiteUrl = report.officialWebsite;
+      lead.websiteStatus = 'website_found';
+      lead.websiteEvidence = report.summary || report.reason || 'AI research identified a likely official website; review evidence before acting.';
+    } else {
+      lead.websiteStatus = 'needs_manual_check';
+      lead.websiteEvidence = (report.summary || report.reason || 'AI research did not identify a verified official website.') + ' Research verdict: ' + report.verdict + '. Final owner review required.';
+    }
+    if (!lead.email && report.email) lead.email = report.email;
+    if (!lead.phone && report.phone) lead.phone = report.phone;
+    const currentSocials = Array.isArray(lead.socialLinks) ? lead.socialLinks : [];
+    lead.socialLinks = [...new Set([...currentSocials, ...(report.socialLinks || [])])].slice(0, 8);
+    await writeState(state);
+    return json(res, 200, { ok: true, report, prospect: publicProspect(lead), remainingToday: limit - used - 1 });
+  } catch (error) {
+    console.error('AI prospect research failed:', error?.message || error);
+    return json(res, Number(error?.statusCode) || 502, {
+      error: error?.message || 'AI online research failed. Check Tavily and AI Gateway configuration.'
     });
   }
 }
