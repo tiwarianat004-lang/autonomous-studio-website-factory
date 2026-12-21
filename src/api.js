@@ -383,6 +383,14 @@ export async function generate(req, res) {
     });
   } catch (error) {
     console.error('Website generation failed:', error?.message || error);
+    try {
+      const latestState = await readState();
+      latestState.generationUsage = latestState.generationUsage || {};
+      latestState.generationUsage[day] = Math.max(0, Number(latestState.generationUsage[day] || 0) - 1);
+      await writeState(latestState);
+    } catch (refundError) {
+      console.error('Could not refund failed generation quota:', refundError?.message || refundError);
+    }
     return json(res, Number(error?.statusCode) || 502, { error: error?.message || 'Free AI website generation failed. Check GROQ_API_KEY and retry. No prospect data was sent to a customer.' });
   }
 }
