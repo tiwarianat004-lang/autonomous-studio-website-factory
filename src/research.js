@@ -190,7 +190,7 @@ export async function researchBusinessOnline(lead) {
         urls: websiteCandidates,
         query: 'Verify whether this page is the official website for the specified local business. Extract business identity, location, public business contact details, and evidence of the service offered.',
         extract_depth: 'basic',
-        chunks_per_source: 2,
+        chunks_per_source: 1,
         format: 'text',
         include_favicon: false,
         include_usage: true
