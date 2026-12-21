@@ -341,7 +341,7 @@ export async function generate(req, res) {
   const day = new Date().toISOString().slice(0, 10);
   const used = Number(state.generationUsage[day] || 0);
   const limit = Math.max(1, Math.min(20, Number(process.env.MAX_WEBSITE_GENERATIONS_PER_DAY || 8)));
-  if (used >= limit) return json(res, 429, { error: 'Daily website generation limit reached (' + limit + '). This protects the free AI account's daily usage limits.' });
+  if (used >= limit) return json(res, 429, { error: 'Daily website generation limit reached (' + limit + '). This protects the free AI account daily usage limits.' });
 
   // Reserve a generation slot before the external call to bound provider retries as well as successes.
   state.generationUsage[day] = used + 1;
