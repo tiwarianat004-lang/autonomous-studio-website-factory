@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { generateText, gateway } from 'ai';
+import { groqChat } from './groq.js';
 import { searchTomTomBusinesses } from './tomtom.js';
 import { researchBusinessOnline } from './research.js';
 import {
@@ -317,7 +317,7 @@ export async function generate(req, res) {
   const limit = Math.max(1, Math.min(20, Number(process.env.MAX_WEBSITE_GENERATIONS_PER_DAY || 8)));
   if (used >= limit) return json(res, 429, { error: 'Daily website generation limit reached (' + limit + '). Increase it only after reviewing AI costs.' });
 
-  // Reserve a generation slot before the external call to bound paid retries as well as successes.
+  // Reserve a generation slot before the external call to bound provider retries as well as successes.
   state.generationUsage[day] = used + 1;
   await writeState(state);
 
@@ -333,14 +333,13 @@ export async function generate(req, res) {
   ].join('\n\n');
 
   try {
-    const result = await generateText({
-      model: gateway(process.env.AI_MODEL || 'anthropic/claude-sonnet-5.5'),
+    const aiText = await groqChat({
       prompt,
       temperature: 0.55,
-      maxOutputTokens: 2200,
-      maxRetries: 0
+      maxTokens: 2200,
+      jsonMode: true
     });
-    const site = normalizeSite(extractJson(result.text), lead);
+    const site = normalizeSite(extractJson(aiText), lead);
     const token = crypto.randomBytes(28).toString('base64url');
     lead.site = site;
     lead.previewToken = token;
@@ -358,7 +357,7 @@ export async function generate(req, res) {
     });
   } catch (error) {
     console.error('Website generation failed:', error?.message || error);
-    return json(res, 502, { error: 'AI website generation failed. Check AI Gateway access and retry. No prospect data was sent to a customer.' });
+    return json(res, Number(error?.statusCode) || 502, { error: error?.message || 'Free AI website generation failed. Check GROQ_API_KEY and retry. No prospect data was sent to a customer.' });
   }
 }
 
