@@ -337,6 +337,7 @@ function normalizeSite(raw, lead, visualResearch = {}) {
       permission: 'Confirm permission with the business before public production use'
     })).filter(image => image.url),
     imageSources: (Array.isArray(visualResearch.sources) ? visualResearch.sources : []).slice(0, 5).map(safeWebsite).filter(Boolean),
+    menuSources: (Array.isArray(visualResearch.sources) ? visualResearch.sources : []).slice(0, 5).map(safeWebsite).filter(Boolean),
     imageResearchNote: safeString(visualResearch.note, 500),
     menuResearchAvailable: Boolean(visualResearch.menuEvidence)
   };
