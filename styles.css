@@ -9,3 +9,5 @@
 .lead-contact{font-size:10px;line-height:1.7;color:#c4e8d7;padding:9px 10px;margin:10px 0 12px;background:#152522;border:1px solid #2e4e42;border-radius:9px;overflow-wrap:anywhere}
 .lead-contact a{color:#a6e6c9}
 @media(max-width:760px){.lead-filters{display:grid;grid-template-columns:1fr}.lead-filters label{border-radius:10px}}
+
+.business-card .brand-note{margin-top:5px;color:#d9b8a1}
