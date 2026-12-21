@@ -19,7 +19,8 @@ These are starting quote amounts, not automatic commitments. Scope, hosting, dom
 - AI research labels a business as website found, no website found in searched evidence, or uncertain; the owner must still confirm the no-website conclusion before generating a prospect website.
 - TomTom not listing a website is not proof that none exists.
 - Stores available business phone numbers and manually researched email/social links on prospect records.
-- AI-generated website content and design theme using Vercel AI Gateway.
+- AI-generated category-aware website content and design theme using Groq Free tier.
+- Premium cafe/restaurant website template with real sample photography, sticky responsive navigation, floating contact/directions actions, filterable menu highlights, interactive menu dialogs, visual gallery and mobile-first layout.
 - Server-rendered responsive website concept with a 14-day private preview URL.
 - Contact-basis review and personalised outreach draft generation (draft only; no automatic email sending).
 - Interested / no-response / opt-out status, maximum two no-response follow-up records.
