@@ -96,6 +96,22 @@ export async function data(req, res) {
       websiteUrl: safeWebsite(body.websiteUrl),
       websiteStatus: body.websiteStatus === 'website_found' ? 'website_found' : 'not_verified',
       websiteEvidence: safeString(body.websiteEvidence, 1000),
+      websiteResearch: body.websiteResearch && typeof body.websiteResearch === 'object' ? {
+        verdict: ['website_found','no_website_found','uncertain'].includes(body.websiteResearch.verdict) ? body.websiteResearch.verdict : 'uncertain',
+        confidence: Math.max(0, Math.min(100, Number(body.websiteResearch.confidence) || 0)),
+        businessMatch: safeString(body.websiteResearch.businessMatch, 30),
+        officialWebsite: safeWebsite(body.websiteResearch.officialWebsite),
+        summary: safeString(body.websiteResearch.summary, 900),
+        reason: safeString(body.websiteResearch.reason, 700),
+        email: safeString(body.websiteResearch.email, 180),
+        phone: safeString(body.websiteResearch.phone, 60),
+        socialLinks: Array.isArray(body.websiteResearch.socialLinks) ? body.websiteResearch.socialLinks.slice(0, 8).map(item => safeWebsite(item)).filter(Boolean) : [],
+        sources: Array.isArray(body.websiteResearch.sources) ? body.websiteResearch.sources.slice(0, 8).map(item => ({
+          url: safeWebsite(item.url), title: safeString(item.title, 160), type: safeString(item.type, 30)
+        })).filter(item => item.url) : [],
+        limitations: Array.isArray(body.websiteResearch.limitations) ? body.websiteResearch.limitations.slice(0, 6).map(item => safeString(item, 220)) : [],
+        researchAt: safeString(body.websiteResearch.researchAt, 60)
+      } : null,
       source: safeString(body.source, 200) || 'Manual entry',
       sourceUrl: safeWebsite(body.sourceUrl),
       sourceLicense: safeString(body.sourceLicense, 60),
