@@ -144,7 +144,7 @@ function applyArrayInPlace(target, source) {
 
 export async function readState() {
   try {
-    const result = await get(STATE_PATH, { access: 'private' });
+    const result = await get(STATE_PATH, { access: 'private', useCache: false });
     if (!result) {
       const state = emptyState();
       state._storageSnapshot = cloneJson(storagePayload(state));
