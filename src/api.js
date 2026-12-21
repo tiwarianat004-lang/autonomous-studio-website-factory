@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { generateText, gateway } from 'ai';
+import { searchTomTomBusinesses } from './tomtom.js';
 import {
   bodyJson, clearOwnerCookie, constantTimeEqual, defaultPrice, emptyState, escapeHtml,
   json, makeId, ownerSessionValid, publicProspect, readState, renderWebsite, safeString,
@@ -7,8 +8,6 @@ import {
 } from './lib.js';
 
 const attempts = new Map();
-let lastGeoRequestAt = 0;
-let lastOverpassRequestAt = 0;
 
 export async function login(req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed.' });
@@ -114,14 +113,6 @@ export async function data(req, res) {
   return json(res, 400, { error: 'Unknown operation.' });
 }
 
-const categoryTags = {
-  Cafe: ['amenity', 'cafe'], Restaurant: ['amenity', 'restaurant'], Bakery: ['shop', 'bakery'],
-  Salon: ['shop', 'hairdresser'], Gym: ['leisure', 'fitness_centre'],
-  Mechanic: ['shop', 'car_repair'], Hotel: ['tourism', 'hotel'],
-  Florist: ['shop', 'florist'], Boutique: ['shop', 'clothes'],
-  'Coffee shop': ['amenity', 'cafe'], Other: ['shop', 'convenience']
-};
-
 export async function discover(req, res) {
   if (!requireOwner(req, res)) return;
   if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed.' });
@@ -131,75 +122,15 @@ export async function discover(req, res) {
   const category = safeString(body.category, 60) || 'Cafe';
   if (!city || !country) return json(res, 400, { error: 'Enter both a city and country.' });
 
-  const cacheKey = (city + '|' + country).toLowerCase();
-  const state = await readState();
-  let location = state.geocodeCache[cacheKey];
-  if (!location || Date.now() - location.savedAt > 7 * 24 * 60 * 60 * 1000) {
-    const wait = Math.max(0, 1100 - (Date.now() - lastGeoRequestAt));
-    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-    lastGeoRequestAt = Date.now();
-    const query = encodeURIComponent(city + ', ' + country);
-    const nominatimUrl = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + query;
-    const geoResponse = await fetch(nominatimUrl, {
-      headers: {
-        'User-Agent': 'AutonomousStudio/1.0 (+https://' + req.headers.host + ')',
-        'Referer': 'https://' + req.headers.host + '/'
-      }, signal: AbortSignal.timeout(12000)
+  try {
+    const result = await searchTomTomBusinesses({ city, country, category });
+    return json(res, 200, result);
+  } catch (error) {
+    console.error('TomTom business discovery failed:', error?.message || error);
+    return json(res, Number(error?.statusCode) || 502, {
+      error: error?.message || 'TomTom business search failed. Check the API key and try again.'
     });
-    if (!geoResponse.ok) return json(res, 502, { error: 'Location search is temporarily unavailable. Try again later.' });
-    const geo = await geoResponse.json();
-    if (!geo.length) return json(res, 404, { error: 'Could not locate that city. Check spelling and country.' });
-    location = { lat: Number(geo[0].lat), lon: Number(geo[0].lon), displayName: safeString(geo[0].display_name, 240), savedAt: Date.now() };
-    state.geocodeCache[cacheKey] = location;
-    await writeState(state);
   }
-
-  const tag = categoryTags[category] || categoryTags.Other;
-  const radius = Math.min(7000, Math.max(1200, Number(body.radius) || 3500));
-  const around = 'around:' + radius + ',' + location.lat + ',' + location.lon;
-  const selector = tag[0] + '="' + tag[1] + '"';
-  const query = '[out:json][timeout:18];(node[' + selector + '](' + around + ');way[' + selector + '](' + around + ');relation[' + selector + '](' + around + '););out center tags 30;';
-  const wait = Math.max(0, 2500 - (Date.now() - lastOverpassRequestAt));
-  if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-  lastOverpassRequestAt = Date.now();
-  const overpassResponse = await fetch('https://overpass-api.de/api/interpreter', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-      'User-Agent': 'AutonomousStudio/1.0 (+https://' + req.headers.host + ')',
-      'Referer': 'https://' + req.headers.host + '/'
-    }, body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(25000)
-  });
-  if (!overpassResponse.ok) return json(res, 502, { error: 'OpenStreetMap business search is busy. Wait a moment and retry.' });
-  const osm = await overpassResponse.json();
-  const results = (osm.elements || []).map(item => {
-    const tags = item.tags || {};
-    const website = safeWebsite(tags.website || tags['contact:website'] || '');
-    const center = item.center || {};
-    return {
-      osmId: String(item.id), osmType: item.type,
-      name: safeString(tags.name || tags.brand || '', 120),
-      category,
-      city, country,
-      address: [tags['addr:housenumber'], tags['addr:street'], tags['addr:suburb']].filter(Boolean).join(' '),
-      email: safeString(tags.email || tags['contact:email'] || '', 180),
-      phone: safeString(tags.phone || tags['contact:phone'] || '', 60),
-      websiteUrl: website,
-      websiteStatus: website ? 'website_listed' : 'not_listed_in_osm',
-      lat: Number(item.lat || center.lat || location.lat),
-      lon: Number(item.lon || center.lon || location.lon),
-      sourceUrl: 'https://www.openstreetmap.org/' + item.type + '/' + item.id,
-      source: 'OpenStreetMap', sourceLicense: 'ODbL',
-      attribution: '© OpenStreetMap contributors · ODbL'
-    };
-  }).filter(item => item.name).slice(0, 24);
-  const bbox = [location.lon - 0.05, location.lat - 0.035, location.lon + 0.05, location.lat + 0.035].join('%2C');
-  return json(res, 200, {
-    results, location: location.displayName,
-    mapUrl: 'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&layer=mapnik&marker=' + location.lat + '%2C' + location.lon,
-    attribution: '© OpenStreetMap contributors · Data licensed under ODbL',
-    note: 'A business without a website tag is only “not listed in OSM”; it is not proof that the business has no website. Verify the official web presence before outreach.'
-  });
 }
 
 function extractJson(text) {
