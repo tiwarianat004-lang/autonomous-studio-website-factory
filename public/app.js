@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 let appState = { prospects: [], payments: [], stats: {} };
 let selectedId = null;
 let searchResults = [];
+let researchOffset = 0;
 let toastTimer = null;
 
 function esc(value) {
@@ -139,7 +140,10 @@ $('discoveryForm').addEventListener('submit', async e => {
       }
     });
     searchResults = data.results || [];
-    $('discoveryStatus').textContent = searchResults.length + ' matching leads from ' + (data.rawResultCount || 0) + ' TomTom records near ' + data.location + '. ' + data.note;
+    researchOffset = 0;
+    $('qualifyResultsBtn').disabled = !searchResults.length;
+    $('discoveryAiStatus').textContent = 'No AI research run for this search yet. Results are not saved as prospects.';
+    $('discoveryStatus').textContent = searchResults.length + ' potential leads from ' + (data.rawResultCount || 0) + ' TomTom records near ' + data.location + '. ' + data.note;
     $('mapFrame').src = data.mapUrl;
     renderDiscovery();
   } catch (error) { $('discoveryStatus').textContent=error.message; showToast(error.message,true); }
@@ -150,7 +154,7 @@ function renderDiscovery() {
   const host = $('discoveryResults');
   if (!searchResults.length) {
     host.className='discovery-results empty-state';
-    host.textContent='No businesses matched these filters. Try a larger city or uncheck the phone / brand filters. TomTom may not have enough contact data for this area.';
+    host.textContent='No businesses matched these filters. Try a larger city or uncheck the phone / brand filters.';
     return;
   }
   host.className='discovery-results';
@@ -158,24 +162,95 @@ function renderDiscovery() {
     const phone = r.phone ? '<a href="tel:' + esc(r.phone) + '">Call ' + esc(r.phone) + '</a>' : '';
     const email = r.email ? '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : '';
     const socials = (Array.isArray(r.socialLinks) ? r.socialLinks : []).map(url =>
-      '<a href="' + esc(url) + '" target="_blank" rel="noreferrer">Social profile ↗</a>'
+      '<a href="' + esc(url) + '" target="_blank" rel="noreferrer">Social ↗</a>'
     ).join(' · ');
-    const contact = [phone,email,socials].filter(Boolean).join(' · ') || 'No public phone, email or social link returned';
+    const contact = [phone,email,socials].filter(Boolean).join(' · ') || 'No public contact detail returned yet';
     const address = r.address ? '<small>' + esc(r.address) + '</small>' : '';
-    const websiteNote = r.websiteUrl
-      ? '<small>Website listed: <a href="' + esc(r.websiteUrl) + '" target="_blank" rel="noreferrer">Open website ↗</a></small>'
-      : '<small class="website-missing">No website URL listed in TomTom · verify manually</small>';
+    const report = r.researchReport;
+    const verdict = report?.verdict === 'website_found' ? 'Likely official website found'
+      : report?.verdict === 'no_website_found' ? 'No official website found in searched evidence'
+      : report?.verdict === 'uncertain' ? 'Website status uncertain'
+      : r.researchError ? 'AI research failed: ' + r.researchError
+      : 'Not researched yet';
+    const aiBlock = report
+      ? '<div class="discovery-ai-result"><div><b>' + esc(verdict) + '</b><span>' + Number(report.confidence || 0) + '% confidence</span></div>' +
+        '<p>' + esc(report.summary || report.reason || '') + '</p>' +
+        (report.officialWebsite ? '<small>Website: <a href="' + esc(report.officialWebsite) + '" target="_blank" rel="noreferrer">Open likely official website ↗</a></small>' : '') +
+        '<small class="discovery-evidence">' + (report.sources || []).slice(0,4).map(source => '<a href="' + esc(source.url) + '" target="_blank" rel="noreferrer">' + esc(source.title || source.url) + ' ↗</a>').join(' · ') + '</small></div>'
+      : r.researchError ? '<div class="discovery-ai-result error"><b>' + esc(verdict) + '</b></div>' : '';
+    const websiteNote = report?.verdict === 'website_found'
+      ? '<small class="website-found">Official website candidate found</small>'
+      : r.websiteUrl ? '<small>Website URL listed: <a href="' + esc(r.websiteUrl) + '" target="_blank" rel="noreferrer">Open ↗</a></small>'
+      : '<small class="website-missing">TomTom has no website URL listed</small>';
     const brandNote = r.isBranded ? '<small class="brand-note">Brand: ' + esc((r.brandNames || []).join(', ') || 'possible chain') + '</small>' : '';
     const sourceLink = r.sourceUrl ? '<a class="button ghost small" href="' + esc(r.sourceUrl) + '" target="_blank" rel="noreferrer">View map</a>' : '';
-    return '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small>' + address + '<small class="contact-line">' + contact + '</small>' + websiteNote + brandNote + '<div class="card-actions"><button class="button primary small" data-add-discovery="' + i + '">Add prospect</button>' + sourceLink + '</div></div>';
+    const addLabel = report ? 'Save to prospects' : 'Add prospect';
+    return '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small>' + address + '<small class="contact-line">' + contact + '</small>' + websiteNote + brandNote + aiBlock + '<div class="card-actions"><button class="button primary small" data-add-discovery="' + i + '">' + addLabel + '</button>' + sourceLink + '</div></div>';
   }).join('');
 }
+
+async function runDiscoveryAiBatch() {
+  if (!searchResults.length) return;
+  const button = $('qualifyResultsBtn');
+  setBusy(button,true,'AI researching');
+  $('discoveryAiStatus').textContent = 'Investigating the next businesses directly from search results. You do not need to add prospects first.';
+  try {
+    const data = await api('qualify','POST',{
+      city:$('searchCity').value,
+      country:$('searchCountry').value,
+      category:$('searchCategory').value,
+      offset:researchOffset,
+      filters:{
+        noWebsiteOnly:$('filterNoWebsite').checked,
+        requireContact:$('filterRequireContact').checked,
+        excludeBrands:$('filterExcludeBrands').checked
+      }
+    });
+    const byId = new Map(searchResults.map((item,index) => [
+      item.tomtomId || (item.name + '|' + item.address), index
+    ]));
+    for (const researched of data.results || []) {
+      const key = researched.tomtomId || (researched.name + '|' + researched.address);
+      const index = byId.get(key);
+      if (index !== undefined) searchResults[index] = { ...searchResults[index], ...researched };
+    }
+    researchOffset = Number(data.nextOffset || researchOffset);
+    $('discoveryAiStatus').textContent = data.successCount + ' businesses AI-researched · ' + data.failedCount + ' failed · ' + data.remainingToday + ' research runs remaining today. Results are still in discovery, not Prospects.';
+    $('discoveryStatus').textContent = data.note || $('discoveryStatus').textContent;
+    renderDiscovery();
+    showToast('AI research batch completed: ' + data.successCount + ' successful, ' + data.failedCount + ' failed.');
+  } catch (error) {
+    $('discoveryAiStatus').textContent = error.message;
+    showToast(error.message,true);
+  } finally {
+    setBusy(button,false);
+    button.disabled = researchOffset >= searchResults.length || !searchResults.length;
+    if (!button.disabled) button.textContent = '✦ AI research next batch';
+  }
+}
+
+$('qualifyResultsBtn').addEventListener('click', runDiscoveryAiBatch);
 
 $('discoveryResults').addEventListener('click', async e => {
   const button=e.target.closest('[data-add-discovery]'); if(!button)return;
   const r=searchResults[Number(button.dataset.addDiscovery)]; if(!r)return;
-  try { const result=await api('data','POST',{op:'createProspect',...r,websiteUrl:r.websiteUrl||''}); selectedId=result.prospect.id; await refresh(); showToast('Prospect added to your pipeline.'); }
-  catch(error){showToast(error.message,true);}
+  try {
+    const result=await api('data','POST',{
+      op:'createProspect',
+      ...r,
+      name:r.name,
+      email:r.email || '',
+      phone:r.phone || '',
+      socialLinks:r.socialLinks || [],
+      websiteUrl:r.websiteUrl || '',
+      websiteResearch:r.researchReport || null,
+      websiteEvidence:r.researchReport?.summary || r.researchReport?.reason || r.websiteEvidence || '',
+      websiteStatus:r.researchReport?.verdict === 'website_found' ? 'website_found' : 'not_verified'
+    });
+    selectedId=result.prospect.id;
+    await refresh();
+    showToast('Business saved to Prospects & Projects.');
+  } catch(error){showToast(error.message,true);}
 });
 
 
