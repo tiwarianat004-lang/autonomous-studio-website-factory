@@ -93,7 +93,7 @@ export async function searchTomTomBusinesses({ city, country, category, filters 
     const websiteUrl = safeWebsite(poi.url || '');
     const phone = safeText(poi.phone, 60);
     const brandNames = Array.isArray(poi.brands) ? poi.brands.map(brand => safeText(brand?.name, 80)).filter(Boolean).slice(0, 5) : [];
-    const knownChain = /^(starbucks|costa(?: coffee)?|caff[eè] nero|pret a manger|greggs|tim hortons|dunkin(?:'|’)?(?: donuts)?|mcdonald'?s|kfc|burger king|subway|pizza hut|domino'?s|papa john'?s|five guys|itsu|wagamama|nando'?s|cafe coffee day|barista|blue tokai|third wave coffee)(?:\\b|$)/i.test(name);
+    const knownChain = /^(starbucks|costa(?: coffee)?|caff[eè] nero|pret a manger|greggs|tim hortons|dunkin(?:'|’)?(?: donuts)?|mcdonald'?s|kfc|burger king|subway|pizza hut|domino'?s|papa john'?s|five guys|itsu|wagamama|nando'?s|cafe coffee day|barista|blue tokai|third wave coffee)(?:\b|$)/i.test(name);
     const isBranded = brandNames.length > 0 || knownChain;
     const fullAddress = safeText(
       address.freeformAddress ||
