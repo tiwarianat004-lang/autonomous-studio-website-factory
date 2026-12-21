@@ -30,7 +30,7 @@ These are starting quote amounts, not automatic commitments. Scope, hosting, dom
 
 This is an operational pilot, not a fully unattended sales agent. The app does not currently send email, schedule automated follow-ups, process card payments, provision customer domains, or publish a customer's final production site. It creates and hosts a review preview on the app's domain. Do not represent a draft as a finished customer site until the business has approved its facts, content, assets and scope.
 
-Business discovery uses the TomTom Search API and is user-initiated; it is not a worldwide bulk crawler. The embedded map still uses OpenStreetMap tiles and carries OpenStreetMap attribution. The standard TomTom POI Search response may include business phone and website fields, but does not provide email or social-profile links in this integration. The AI research step uses Tavily Search and Extract to find evidence from the indexed web. A missing website URL from TomTom or from an individual search is not proof that no site exists; the research agent distinguishes a likely website, no website found in searched evidence, and uncertain, and always requires owner review. TomTom has separate POI-details products for richer content, and availability depends on the account's entitlement.
+Business discovery uses the TomTom Search API and is user-initiated; it is not a worldwide bulk crawler. The embedded map still uses OpenStreetMap tiles and carries OpenStreetMap attribution. The standard TomTom POI Search response may include business phone and website fields, but does not provide email or social-profile links in this integration. The AI research step uses Tavily Search and Extract to find evidence from the indexed web. Discovery results can be AI-qualified directly in batches before the owner chooses which ones to save as prospects. A missing website URL from TomTom or from an individual search is not proof that no site exists; the research agent distinguishes a likely website, no website found in searched evidence, and uncertain, and always requires owner review. TomTom has separate POI-details products for richer content, and availability depends on the account's entitlement.
 
 Use a lawful, relevant contact basis for any business outreach. Respect country-specific marketing/privacy laws and all opt-outs. The app prepares a draft but does not send it.
 
@@ -93,6 +93,7 @@ Copy the generated values into Vercel Environment Variables. The password is sho
 - `GET /api/data` — owner prospect / payment data
 - `POST /api/data` — create prospect
 - `POST /api/discover` — user-initiated city/category search
+- `POST /api/qualify` — AI-research the next batch of TomTom discovery matches directly, without first saving them as prospects
 - `POST /api/research` — targeted web research and AI website/contact assessment for one selected prospect
 - `POST /api/generate` — generate an AI website concept
 - `POST /api/action` — verify, draft, record reply, quote, payment and delivery
