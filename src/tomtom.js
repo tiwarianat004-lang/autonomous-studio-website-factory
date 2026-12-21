@@ -46,7 +46,7 @@ async function tomtomJson(url) {
   return data;
 }
 
-export async function searchTomTomBusinesses({ city, country, category }) {
+export async function searchTomTomBusinesses({ city, country, category, filters = {} }) {
   const key = process.env.TOMTOM_API_KEY;
   if (!key) {
     const error = new Error('TomTom is not configured. Add TOMTOM_API_KEY to the Vercel Production environment and redeploy.');
@@ -77,12 +77,12 @@ export async function searchTomTomBusinesses({ city, country, category }) {
   poiUrl.searchParams.set('key', key);
   poiUrl.searchParams.set('lat', String(lat));
   poiUrl.searchParams.set('lon', String(lon));
-  poiUrl.searchParams.set('radius', '5000');
-  poiUrl.searchParams.set('limit', '24');
+  poiUrl.searchParams.set('radius', '8000');
+  poiUrl.searchParams.set('limit', '100');
 
   const poiData = await tomtomJson(poiUrl.toString());
   const seen = new Set();
-  const results = (poiData.results || []).map(item => {
+  const allResults = (poiData.results || []).map(item => {
     const poi = item.poi || {};
     const address = item.address || {};
     const position = item.position || {};
@@ -91,6 +91,10 @@ export async function searchTomTomBusinesses({ city, country, category }) {
     const id = safeText(item.id, 160);
     const name = safeText(poi.name, 120);
     const websiteUrl = safeWebsite(poi.url || '');
+    const phone = safeText(poi.phone, 60);
+    const brandNames = Array.isArray(poi.brands) ? poi.brands.map(brand => safeText(brand?.name, 80)).filter(Boolean).slice(0, 5) : [];
+    const knownChain = /^(starbucks|costa(?: coffee)?|caff[eè] nero|pret a manger|greggs|tim hortons|dunkin(?:'|’)?(?: donuts)?|mcdonald'?s|kfc|burger king|subway|pizza hut|domino'?s|papa john'?s|five guys|itsu|wagamama|nando'?s|cafe coffee day|barista|blue tokai|third wave coffee)(?:\\b|$)/i.test(name);
+    const isBranded = brandNames.length > 0 || knownChain;
     const fullAddress = safeText(
       address.freeformAddress ||
       [address.streetNumber, address.streetName, address.municipality, address.countrySubdivision, address.country]
@@ -111,9 +115,13 @@ export async function searchTomTomBusinesses({ city, country, category }) {
       country,
       address: fullAddress,
       email: '',
-      phone: safeText(poi.phone, 60),
+      phone,
+      socialLinks: [],
+      brandNames,
+      isBranded,
       websiteUrl,
       websiteStatus: websiteUrl ? 'website_listed' : 'not_listed_in_tomtom',
+      websiteEvidence: websiteUrl ? 'TomTom returned a website URL; verify it is the official site.' : 'TomTom did not return a website URL; this is not proof that no website exists.',
       lat: hasCoordinates ? resultLat : lat,
       lon: hasCoordinates ? resultLon : lon,
       sourceUrl: mapLink,
@@ -121,7 +129,16 @@ export async function searchTomTomBusinesses({ city, country, category }) {
       sourceLicense: 'TomTom',
       attribution: '© TomTom'
     };
-  }).filter(Boolean).slice(0, 24);
+  }).filter(Boolean);
+
+  const onlyNoWebsite = filters.noWebsiteOnly !== false;
+  const requireContact = filters.requireContact !== false;
+  const excludeBrands = filters.excludeBrands !== false;
+  const results = allResults
+    .filter(item => !onlyNoWebsite || !item.websiteUrl)
+    .filter(item => !requireContact || Boolean(item.phone || item.email || item.socialLinks.length))
+    .filter(item => !excludeBrands || !item.isBranded)
+    .slice(0, 40);
 
   const deltaLat = 0.045;
   const deltaLon = 0.06;
@@ -132,8 +149,11 @@ export async function searchTomTomBusinesses({ city, country, category }) {
   return {
     results,
     location: safeText(place.address?.freeformAddress || locationQuery, 240),
+    rawResultCount: allResults.length,
+    matchedCount: results.length,
+    filtersApplied: { noWebsiteOnly: onlyNoWebsite, requireContact, excludeBrands },
     mapUrl,
     attribution: 'Place search: © TomTom. Map display: © OpenStreetMap contributors.',
-    note: 'A missing website URL in a TomTom result is not proof that the business has no website. Verify the official web presence before outreach.'
+    note: 'Results show businesses for which TomTom did not return a website URL. This does not prove the business has no website. Verify the official web presence before outreach. Standard TomTom Search returns phone and website fields when available; email and social profiles are not included in this search response.'
   };
 }
