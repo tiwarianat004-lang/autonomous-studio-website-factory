@@ -13,8 +13,9 @@ These are starting quote amounts, not automatic commitments. Scope, hosting, dom
 
 - Owner password login and signed HTTP-only session cookie.
 - Private prospect and payment state in Vercel Blob.
-- User-initiated OpenStreetMap / Overpass business discovery by city and category.
-- Manual official-website verification before marking a business as having no website.
+- User-initiated TomTom Search API business discovery by city and category, with optional filters for no website URL listed, a public contact number, and TomTom-listed brands.
+- Manual official-website verification before marking a business as having no website; TomTom not listing a website is not proof that none exists.
+- Stores available business phone numbers and manually researched email/social links on prospect records.
 - AI-generated website content and design theme using Vercel AI Gateway.
 - Server-rendered responsive website concept with a 14-day private preview URL.
 - Contact-basis review and personalised outreach draft generation (draft only; no automatic email sending).
@@ -26,7 +27,7 @@ These are starting quote amounts, not automatic commitments. Scope, hosting, dom
 
 This is an operational pilot, not a fully unattended sales agent. The app does not currently send email, schedule automated follow-ups, process card payments, provision customer domains, or publish a customer's final production site. It creates and hosts a review preview on the app's domain. Do not represent a draft as a finished customer site until the business has approved its facts, content, assets and scope.
 
-Business discovery uses public OpenStreetMap services. It is user-initiated, rate-limited and limited to a small search radius; it is not a worldwide bulk crawler. OpenStreetMap data is licensed under ODbL and must be attributed. A missing website tag means "not listed in OSM", not proof that the business has no website. Verify the official site before outreach.
+Business discovery uses the TomTom Search API and is user-initiated; it is not a worldwide bulk crawler. The embedded map still uses OpenStreetMap tiles and carries OpenStreetMap attribution. The standard TomTom POI Search response may include business phone and website fields, but does not provide email or social-profile links in this integration. A missing website URL means only that TomTom did not return one; verify the official site before outreach. TomTom has separate POI-details products for richer content, and availability depends on the account's entitlement.
 
 Use a lawful, relevant contact basis for any business outreach. Respect country-specific marketing/privacy laws and all opt-outs. The app prepares a draft but does not send it.
 
