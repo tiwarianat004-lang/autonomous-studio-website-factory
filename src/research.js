@@ -81,7 +81,7 @@ async function postTavily(path, apiKey, body) {
       Accept: 'application/json'
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25000)
+    signal: AbortSignal.timeout(18000)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -249,9 +249,11 @@ export async function researchBusinessOnline(lead) {
     prompt,
     temperature: 0.1,
     maxOutputTokens: 1700,
-    maxRetries: 0
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(20000)
   });
   const parsed = extractJson(ai.text);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('The AI research response had an unexpected format. Please retry.');
   let verdict = ['website_found', 'no_website_found', 'uncertain'].includes(parsed.verdict) ? parsed.verdict : 'uncertain';
   const businessMatch = ['confirmed', 'probable', 'weak', 'mismatch'].includes(parsed.businessMatch) ? parsed.businessMatch : 'weak';
   const candidateWebsite = validHttpUrl(parsed.officialWebsite);
