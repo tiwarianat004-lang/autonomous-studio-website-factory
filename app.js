@@ -185,7 +185,7 @@ $('selectedDetails').addEventListener('click', async e => {
       await api('action','POST',{
         op:'updateContactDetails',prospectId:p.id,
         email:$('contactEmail').value,phone:$('contactPhone').value,
-        socialLinks:$('contactSocialLinks').value.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean)
+        socialLinks:$('contactSocialLinks').value.split(',').map(value => value.trim()).filter(Boolean)
       });
       await refresh(); showToast('Contact details saved.');
     } else if(op==='verify-website') {
