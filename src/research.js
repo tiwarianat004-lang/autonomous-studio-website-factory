@@ -305,3 +305,151 @@ export async function researchBusinessOnline(lead) {
     extractPagesReviewed: extracted.length
   };
 }
+
+
+const BUSINESS_SOCIAL_HOSTS = ['instagram.com','facebook.com','tiktok.com','youtube.com'];
+
+function imageUrlCandidate(value) {
+  const url = validHttpUrl(typeof value === 'string' ? value : value?.url);
+  if (!url) return '';
+  const host = hostOf(url);
+  if (!host || /(^|\\.)(googleusercontent\\.com|gstatic\\.com)$/i.test(host) && /maps|streetview/i.test(url)) return '';
+  if (/favicon|sprite|logo|icon|avatar|profile|qr-code|map-pin/i.test(url)) return '';
+  return url;
+}
+
+function likelyBusinessPage(result, businessName, location) {
+  const title = text(result?.title, 180).toLowerCase();
+  const body = text(result?.content, 1200).toLowerCase();
+  const name = String(businessName || '').toLowerCase();
+  const city = String(location || '').toLowerCase();
+  const tokens = name.split(/[^a-z0-9]+/).filter(token => token.length > 2);
+  const nameMatches = tokens.length > 0 && tokens.filter(token => (title + ' ' + body).includes(token)).length >= Math.min(2, tokens.length);
+  const locationMatches = !city || (title + ' ' + body).includes(city);
+  return nameMatches && locationMatches;
+}
+
+export async function researchCafeAssets(lead) {
+  const apiKey = process.env.TAVILY_API_KEY;
+  if (!apiKey) return { menuEvidence: '', images: [], sources: [], note: 'Tavily is not configured.' };
+
+  const name = text(lead.name, 120);
+  const location = [lead.address, lead.city, lead.country].filter(Boolean).map(value => text(value, 180)).join(', ');
+  const query = '"' + name.replace(/"/g, '') + '" ' + location + ' cafe menu coffee food brunch official photos';
+  let search;
+  try {
+    search = await postTavily('search', apiKey, {
+      query,
+      search_depth: 'basic',
+      max_results: 5,
+      chunks_per_source: 2,
+      include_answer: false,
+      include_raw_content: false,
+      include_images: false,
+      include_usage: true,
+      country: /united kingdom|uk/i.test(lead.country || '') ? 'united kingdom'
+        : /india/i.test(lead.country || '') ? 'india'
+        : /united states|usa|us$/i.test(lead.country || '') ? 'united states' : undefined,
+      language: 'en'
+    });
+  } catch (error) {
+    return { menuEvidence: '', images: [], sources: [], note: text(error?.message || 'Cafe web research failed.', 240) };
+  }
+
+  const results = Array.isArray(search.results) ? search.results : [];
+  const knownSocialHosts = (Array.isArray(lead.socialLinks) ? lead.socialLinks : [])
+    .map(hostOf).filter(Boolean);
+  const officialHost = hostOf(lead.websiteUrl || lead.websiteResearch?.officialWebsite || '');
+  const knownSourceUrls = Array.isArray(lead.websiteResearch?.sources)
+    ? lead.websiteResearch.sources.filter(source => source && validHttpUrl(source.url)).map(source => ({
+        url: validHttpUrl(source.url), title: text(source.title, 180), type: text(source.type, 30)
+      }))
+    : [];
+  const knownPages = unique([
+    ...(lead.websiteUrl ? [validHttpUrl(lead.websiteUrl)] : []),
+    ...(lead.websiteResearch?.officialWebsite ? [validHttpUrl(lead.websiteResearch.officialWebsite)] : []),
+    ...knownSourceUrls.filter(source => source.type === 'social').map(source => source.url),
+    ...(Array.isArray(lead.socialLinks) ? lead.socialLinks.map(validHttpUrl) : [])
+  ]).filter(Boolean);
+
+  const candidatePages = [];
+  for (const url of knownPages) {
+    if (candidatePages.length >= 3) break;
+    candidatePages.push({ url, title: hostOf(url), trusted: true });
+  }
+  for (const result of results) {
+    const url = validHttpUrl(result.url);
+    if (!url || candidatePages.length >= 3) continue;
+    const host = hostOf(url);
+    const social = BUSINESS_SOCIAL_HOSTS.some(domain => host === domain || host.endsWith('.' + domain));
+    const trustedMatch = officialHost && host === officialHost;
+    const identityMatch = likelyBusinessPage(result, name, String(lead.city || '').toLowerCase());
+    if ((trustedMatch || (social && identityMatch) || identityMatch) && !candidatePages.some(page => page.url === url)) {
+      candidatePages.push({ url, title: text(result.title, 180), trusted: Boolean(trustedMatch || social) });
+    }
+  }
+
+  let extracted = [];
+  let extractError = '';
+  let extractCredits = 0;
+  if (candidatePages.length) {
+    try {
+      const response = await postTavily('extract', apiKey, {
+        urls: candidatePages.map(page => page.url),
+        query: 'Extract the actual menu item names, descriptions and prices where shown. Also extract genuine photographs of this business, its food and drinks, interior, exterior and brand. Prioritise actual business assets, not logos, icons, maps or decorative graphics.',
+        chunks_per_source: 3,
+        extract_depth: 'basic',
+        include_images: true,
+        include_favicon: false,
+        format: 'markdown',
+        include_usage: true
+      });
+      extractCredits = Number(response.usage?.credits || 0);
+      extracted = (Array.isArray(response.results) ? response.results : []).map(item => ({
+        url: validHttpUrl(item.url),
+        rawContent: text(item.raw_content, 9000),
+        images: Array.isArray(item.images) ? item.images : []
+      })).filter(item => item.url);
+      if (Array.isArray(response.failed_results) && response.failed_results.length) {
+        extractError = response.failed_results.map(item => text(item.error, 140)).filter(Boolean).join('; ');
+      }
+    } catch (error) {
+      extractError = text(error?.message || 'Could not extract the business pages.', 240);
+    }
+  }
+
+  const menuEvidence = [
+    ...results.map(item => 'SEARCH RESULT: ' + text(item.title, 180) + '\\n' + validHttpUrl(item.url) + '\\n' + text(item.content, 1800)),
+    ...extracted.map(item => 'EXTRACTED BUSINESS PAGE: ' + item.url + '\\n' + item.rawContent)
+  ].join('\\n\\n---\\n\\n').slice(0, 14000);
+
+  const imageList = [];
+  for (const item of extracted) {
+    const page = candidatePages.find(candidate => candidate.url === item.url);
+    for (const image of item.images) {
+      const url = imageUrlCandidate(image);
+      if (!url || imageList.some(existing => existing.url === url)) continue;
+      imageList.push({
+        url,
+        alt: text(typeof image === 'object' ? image.description : '', 180) || 'Photo extracted from a public business page',
+        sourceUrl: item.url,
+        sourceTitle: page?.title || hostOf(item.url),
+        sourceType: page?.trusted ? 'business-or-linked-social-page' : 'matching-public-page',
+        permission: 'Business approval required before production reuse'
+      });
+      if (imageList.length >= 8) break;
+    }
+    if (imageList.length >= 8) break;
+  }
+
+  const sources = unique(extracted.map(item => item.url));
+  return {
+    menuEvidence,
+    images: imageList,
+    sources,
+    usageCredits: Number(search.usage?.credits || 1) + extractCredits,
+    note: imageList.length
+      ? 'Images were extracted from identified business or matching public pages. Confirm permission before using them on a published customer website.'
+      : 'No reliable business-owned images were extracted. The preview should use clearly-labelled sample imagery or request assets from the business.'
+  };
+}
