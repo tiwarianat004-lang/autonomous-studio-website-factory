@@ -180,6 +180,82 @@ export async function research(req, res) {
   }
 }
 
+export async function qualifyDiscovery(req, res) {
+  if (!requireOwner(req, res)) return;
+  if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed.' });
+  const body = await bodyJson(req);
+  const city = safeString(body.city, 100);
+  const country = safeString(body.country, 100);
+  const category = safeString(body.category, 60) || 'Cafe';
+  if (!city || !country) return json(res, 400, { error: 'Enter both a city and country.' });
+
+  try {
+    const discovered = await searchTomTomBusinesses({
+      city, country, category, filters: body.filters || {}
+    });
+    const state = await readState();
+    const day = new Date().toISOString().slice(0, 10);
+    const used = Number(state.researchUsage?.[day] || 0);
+    const dailyLimit = Math.max(1, Math.min(20, Number(process.env.MAX_LEAD_RESEARCH_PER_DAY || 8)));
+    const offset = Math.max(0, Math.min(discovered.results.length, Number(body.offset) || 0));
+    const batchLimit = Math.max(1, Math.min(5, Number(process.env.DISCOVERY_RESEARCH_BATCH_SIZE || 3)));
+    const available = Math.max(0, dailyLimit - used);
+    const batch = discovered.results.slice(offset, offset + Math.min(batchLimit, available));
+    if (!batch.length) {
+      return json(res, 429, {
+        error: available === 0
+          ? 'Daily online-research limit reached (' + dailyLimit + ' businesses). You can still browse the TomTom results and save leads.'
+          : 'There are no more unresearched businesses in this result set.',
+        remainingToday: available,
+        totalResults: discovered.results.length,
+        nextOffset: offset
+      });
+    }
+
+    state.researchUsage = state.researchUsage || {};
+    state.researchUsage[day] = used + batch.length;
+    await writeState(state);
+
+    const researched = await Promise.all(batch.map(async business => {
+      try {
+        const report = await researchBusinessOnline(business);
+        return {
+          ...business,
+          email: report.email || business.email || '',
+          phone: report.phone || business.phone || '',
+          socialLinks: [...new Set([...(business.socialLinks || []), ...(report.socialLinks || [])])].slice(0, 8),
+          websiteUrl: report.verdict === 'website_found' ? report.officialWebsite : (business.websiteUrl || ''),
+          researchReport: report
+        };
+      } catch (error) {
+        return {
+          ...business,
+          researchError: safeString(error?.message || 'Online research failed.', 260)
+        };
+      }
+    }));
+
+    const successCount = researched.filter(item => item.researchReport).length;
+    const nextOffset = offset + batch.length;
+    return json(res, 200, {
+      results: researched,
+      totalResults: discovered.results.length,
+      offset,
+      nextOffset,
+      processed: batch.length,
+      successCount,
+      failedCount: batch.length - successCount,
+      remainingToday: Math.max(0, dailyLimit - used - batch.length),
+      note: 'AI checked businesses directly from discovery results. They have not been saved as prospects. Review evidence before deciding whether a business has no website.'
+    });
+  } catch (error) {
+    console.error('AI discovery qualification failed:', error?.message || error);
+    return json(res, Number(error?.statusCode) || 502, {
+      error: error?.message || 'AI discovery qualification failed. Check TomTom and Tavily configuration.'
+    });
+  }
+}
+
 function extractJson(text) {
   const source = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const start = source.indexOf('{');
