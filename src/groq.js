@@ -32,8 +32,9 @@ export async function groqChat({
           }
         ],
         temperature,
-        max_tokens: maxTokens,
-        ...(jsonMode ? { response_format: { type: 'json_object' } } : {})
+        max_completion_tokens: maxTokens,
+        ...(jsonMode ? { response_format: { type: 'json_object' }, reasoning_format: 'hidden' } : {}),
+        reasoning_effort: 'medium'
       }),
       signal: AbortSignal.timeout(25000)
     });
