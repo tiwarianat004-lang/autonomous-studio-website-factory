@@ -211,6 +211,15 @@ export async function qualifyDiscovery(req, res) {
     });
     const state = await readState();
     const day = new Date().toISOString().slice(0, 10);
+    state.researchUsage = state.researchUsage || {};
+    // One-time recovery: the previous provider rejected every test request
+    // before producing research. Restore the daily allowance for the Groq
+    // migration so failed paid-gateway attempts do not consume today's quota.
+    if (state.researchQuotaVersion !== 2) {
+      state.researchUsage[day] = 0;
+      state.researchQuotaVersion = 2;
+      await writeState(state);
+    }
     const used = Number(state.researchUsage?.[day] || 0);
     const dailyLimit = Math.max(1, Math.min(20, Number(process.env.MAX_LEAD_RESEARCH_PER_DAY || 8)));
     const offset = Math.max(0, Math.min(discovered.results.length, Number(body.offset) || 0));
@@ -252,6 +261,15 @@ export async function qualifyDiscovery(req, res) {
     }));
 
     const successCount = researched.filter(item => item.researchReport).length;
+    const failedCount = batch.length - successCount;
+    if (failedCount > 0) {
+      // Failed provider calls are not charged against the owner's free-tier
+      // daily research allowance.
+      const latestState = await readState();
+      latestState.researchUsage = latestState.researchUsage || {};
+      latestState.researchUsage[day] = Math.max(0, Number(latestState.researchUsage[day] || 0) - failedCount);
+      await writeState(latestState);
+    }
     const nextOffset = offset + batch.length;
     return json(res, 200, {
       results: researched,
@@ -260,14 +278,14 @@ export async function qualifyDiscovery(req, res) {
       nextOffset,
       processed: batch.length,
       successCount,
-      failedCount: batch.length - successCount,
-      remainingToday: Math.max(0, dailyLimit - used - batch.length),
+      failedCount,
+      remainingToday: Math.max(0, dailyLimit - used - successCount),
       note: 'AI checked businesses directly from discovery results. They have not been saved as prospects. Review evidence before deciding whether a business has no website.'
     });
   } catch (error) {
     console.error('AI discovery qualification failed:', error?.message || error);
     return json(res, Number(error?.statusCode) || 502, {
-      error: error?.message || 'AI discovery qualification failed. Check TomTom and Tavily configuration.'
+      error: error?.message || 'AI discovery qualification failed. Check TomTom, Tavily and GROQ_API_KEY configuration.'
     });
   }
 }
@@ -315,7 +333,7 @@ export async function generate(req, res) {
   const day = new Date().toISOString().slice(0, 10);
   const used = Number(state.generationUsage[day] || 0);
   const limit = Math.max(1, Math.min(20, Number(process.env.MAX_WEBSITE_GENERATIONS_PER_DAY || 8)));
-  if (used >= limit) return json(res, 429, { error: 'Daily website generation limit reached (' + limit + '). Increase it only after reviewing AI costs.' });
+  if (used >= limit) return json(res, 429, { error: 'Daily website generation limit reached (' + limit + '). This protects the free AI account's daily usage limits.' });
 
   // Reserve a generation slot before the external call to bound provider retries as well as successes.
   state.generationUsage[day] = used + 1;
