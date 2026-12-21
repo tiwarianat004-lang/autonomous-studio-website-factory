@@ -1,6 +1,6 @@
-import { login, logout, me, data, discover, generate, action } from '../src/api.js';
+import { login, logout, me, data, discover, research, generate, action } from '../src/api.js';
 
-const handlers = { login, logout, me, data, discover, generate, action };
+const handlers = { login, logout, me, data, discover, research, generate, action };
 
 export default async function handler(req, res) {
   // Vercel's catch-all parameter may not be exposed on req.query for this
