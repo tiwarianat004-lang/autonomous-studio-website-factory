@@ -1,4 +1,4 @@
-import { generateText, gateway } from 'ai';
+import { groqChat } from './groq.js';
 
 const SOCIAL_HOSTS = [
   'instagram.com', 'facebook.com', 'fb.com', 'tiktok.com',
@@ -122,7 +122,6 @@ export async function researchBusinessOnline(lead) {
     error.statusCode = 503;
     throw error;
   }
-  const model = process.env.AI_MODEL || 'anthropic/claude-sonnet-5.5';
   const identity = [
     lead.name,
     lead.category,
@@ -244,15 +243,13 @@ export async function researchBusinessOnline(lead) {
     'Evidence to inspect:\n' + evidenceText
   ].join('\n\n');
 
-  const ai = await generateText({
-    model: gateway(model),
+  const aiText = await groqChat({
     prompt,
     temperature: 0.1,
-    maxOutputTokens: 1700,
-    maxRetries: 0,
-    abortSignal: AbortSignal.timeout(20000)
+    maxTokens: 1700,
+    jsonMode: true
   });
-  const parsed = extractJson(ai.text);
+  const parsed = extractJson(aiText);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('The AI research response had an unexpected format. Please retry.');
   let verdict = ['website_found', 'no_website_found', 'uncertain'].includes(parsed.verdict) ? parsed.verdict : 'uncertain';
   const businessMatch = ['confirmed', 'probable', 'weak', 'mismatch'].includes(parsed.businessMatch) ? parsed.businessMatch : 'weak';
