@@ -56,10 +56,19 @@
         </form>
         <div class="lead-filters" aria-label="Lead filters">
           <label><input id="filterNoWebsite" type="checkbox" checked> Only show businesses with no website URL listed</label>
-          <label><input id="filterRequireContact" type="checkbox" checked> Require a public phone number (TomTom Search field)</label>
-          <label><input id="filterExcludeBrands" type="checkbox" checked> Hide TomTom-listed brands and common chains</label>
+          <label><input id="filterRequireContact" type="checkbox"> Require a public phone number (TomTom Search field)</label>
+          <label><input id="filterExcludeBrands" type="checkbox"> Hide TomTom-listed brands and common chains</label>
         </div>
-        <div id="discoveryStatus" class="notice muted">Search TomTom, then run AI research directly on discovery results. Prospects are only for businesses you decide to save.</div>
+        <div class="notice" style="padding:22px;background:linear-gradient(110deg,#123c37,#17282b);border-radius:18px">
+          <div class="eyebrow">AUTOMATIC BATCH · US$300 PER SITE</div>
+          <h3>Find leads and build previews</h3>
+          <p>Enter a market above. We check listings without a website, search the web and save strong matches with contact details. Keep this tab open. Uses your existing API quotas. Nothing is sent.</p>
+          <label>Check up to <select id="batchSize"><option>1</option><option selected>3</option><option>5</option><option>8</option></select> listings</label>
+          <button class="button primary" id="batchStart">Run batch →</button>
+          <button class="button ghost" id="batchStop" disabled>Stop after current</button>
+          <div id="batchLog" aria-live="polite"></div>
+        </div>
+        <div id="discoveryStatus" class="notice muted">Search TomTom, then run AI research directly on discovery results. Use Run batch above to save strong matches automatically.</div>
         <div class="discovery-ai-toolbar">
           <div><b>AI qualification</b><small id="discoveryAiStatus">AI investigates one business per click to stay within the free-tier limits.</small></div>
           <button id="qualifyResultsBtn" class="button primary" type="button" disabled>✦ Research next business</button>
