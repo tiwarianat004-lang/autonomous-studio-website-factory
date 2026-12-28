@@ -15,3 +15,7 @@ for(const message of [drafts(b).outreachDraft,drafts(b).dm]){
   assert(message.includes('US$300'))
   assert(message.includes(b.previewUrl))
 }
+
+import {readFileSync} from 'node:fs'
+for (const file of ['index.html','app.js','gallery.js'])
+  assert.equal(readFileSync(file,'utf8'),readFileSync('public/'+file,'utf8'))
