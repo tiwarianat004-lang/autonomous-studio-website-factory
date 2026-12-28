@@ -19,3 +19,26 @@ for(const message of [drafts(b).outreachDraft,drafts(b).dm]){
 import {readFileSync} from 'node:fs'
 for (const file of ['index.html','app.js','gallery.js'])
   assert.equal(readFileSync(file,'utf8'),readFileSync('public/'+file,'utf8'))
+
+import {siteSignal,knownPage} from './src/presence.js'
+import {researchBusinessOnline} from './src/research.js'
+const cafe={name:'Fresco Brunch',city:'London',country:'UK',address:'47 Marsham Street',phone:'+44 20 7222 5035'}
+const branch={url:'https://www.frescolondon.co.uk/fresco-brunch-marsham-st',title:'Fresco Marsham Street',content:'55 Marsham St. 020 7222 5035'}
+assert.equal(knownPage(cafe),branch.url)
+assert.equal(siteSignal(cafe,branch),3)
+assert.equal(siteSignal(cafe,{...branch,content:'London'}),2)
+assert.equal(siteSignal(cafe,{url:'https://example.org',title:'Another café',content:'London'}),0)
+// The independent screening path must override a false negative from the classifier.
+process.env.TAVILY_API_KEY=process.env.GROQ_API_KEY='fixture'
+const pages=['instagram.com','facebook.com','yelp.com'].map(h=>({url:'https://'+h+'/cafe',title:cafe.name,content:'London'}))
+let fixture=branch
+globalThis.fetch=async url=>url.includes('tavily.com') ?
+  Response.json({results:[...pages,fixture]}) :
+  Response.json({choices:[{message:{content:JSON.stringify({...r,sourceUrls:pages.map(p=>p.url)})}}]})
+const hit=await researchBusinessOnline(cafe)
+assert.equal(hit.officialWebsite,branch.url)
+assert(decision(cafe,hit))
+fixture={...branch,content:'Westminster'}
+const hold=await researchBusinessOnline(cafe)
+assert.equal(hold.verdict,'uncertain')
+assert(decision(cafe,hold))

@@ -1,3 +1,4 @@
+import {knownPage} from './presence.js';
 import { decision, duplicate, drafts } from './pipeline.js';
 import crypto from 'node:crypto';
 import { groqChat } from './groq.js';
@@ -71,7 +72,7 @@ export async function data(req, res) {
   if (!requireOwner(req, res)) return;
   const state = await readState();
   if (req.method === 'GET') {
-    const prospects = state.prospects.map(publicProspect);
+    const prospects = state.prospects.map(p=>({...publicProspect(p),canPitch:eligible(p)}));
     const generated = prospects.filter(p => p.generatedAt).length;
     const quotes = prospects.filter(p => p.quoteAmount > 0).length;
     const receivedINR = state.payments.reduce((sum, payment) => sum + Number(payment.amountINR || 0), 0);
@@ -84,52 +85,31 @@ export async function data(req, res) {
   const body = await bodyJson(req);
   const op = safeString(body.op, 40);
   if (op === 'createProspect') {
-    const name = safeString(body.name, 120);
-    if (!name) return json(res, 400, { error: 'Business name is required.' });
-    const country = safeString(body.country, 90);
-    const pricing = currencyFor(country);
-    const lead = {
-      id: makeId(), name,
-      category: safeString(body.category, 70) || 'Other',
-      city: safeString(body.city, 100), country,
-      address: safeString(body.address, 220),
-      services: safeString(body.services, 1200),
-      websiteUrl: safeWebsite(body.websiteUrl),
-      websiteStatus: body.websiteStatus === 'website_found' ? 'website_found' : 'not_verified',
-      websiteEvidence: safeString(body.websiteEvidence, 1000),
-      websiteResearch: body.websiteResearch && typeof body.websiteResearch === 'object' ? {
-        verdict: ['website_found','no_website_found','uncertain'].includes(body.websiteResearch.verdict) ? body.websiteResearch.verdict : 'uncertain',
-        confidence: Math.max(0, Math.min(100, Number(body.websiteResearch.confidence) || 0)),
-        businessMatch: safeString(body.websiteResearch.businessMatch, 30),
-        officialWebsite: safeWebsite(body.websiteResearch.officialWebsite),
-        summary: safeString(body.websiteResearch.summary, 900),
-        reason: safeString(body.websiteResearch.reason, 700),
-        email: safeString(body.websiteResearch.email, 180),
-        phone: safeString(body.websiteResearch.phone, 60),
-        socialLinks: Array.isArray(body.websiteResearch.socialLinks) ? body.websiteResearch.socialLinks.slice(0, 8).map(item => safeWebsite(item)).filter(Boolean) : [],
-        sources: Array.isArray(body.websiteResearch.sources) ? body.websiteResearch.sources.slice(0, 8).map(item => ({
-          url: safeWebsite(item.url), title: safeString(item.title, 160), type: safeString(item.type, 30)
-        })).filter(item => item.url) : [],
-        limitations: Array.isArray(body.websiteResearch.limitations) ? body.websiteResearch.limitations.slice(0, 6).map(item => safeString(item, 220)) : [],
-        researchAt: safeString(body.websiteResearch.researchAt, 60)
-      } : null,
-      source: safeString(body.source, 200) || 'Manual entry',
-      sourceUrl: safeWebsite(body.sourceUrl),
-      sourceLicense: safeString(body.sourceLicense, 60),
-      osmAttribution: body.sourceLicense === 'ODbL' ? '© OpenStreetMap contributors · ODbL' : '',
-      email: safeString(body.email, 180), phone: safeString(body.phone, 60),
-      socialLinks: Array.isArray(body.socialLinks) ? body.socialLinks.slice(0, 8).map(item => safeWebsite(item)).filter(Boolean) : [],
-      currency: pricing.currency, basePrice: pricing.amount,
-      quoteAmount: null, quoteCurrency: pricing.currency,
-      stage: 'prospect', contactStatus: 'not_contacted', contactBasis: 'not_reviewed',
-      followUps: 0, suppressed: false,
-      createdAt: new Date().toISOString()
-    };
+    const item=state.checkedListings?.[body.checkId];
+    if(!item?.researchReport || !fresh(item.researchReport) || decision(item,item.researchReport))
+      return json(res,409,{error:'Check the website again before saving this listing.'});
+    if(duplicate(item,state.prospects)) return json(res,409,{error:'This prospect is already saved.'});
+    const lead=makeProspect(item);
     state.prospects.unshift(lead);
+    delete state.checkedListings[body.checkId];
     await writeState(state);
-    return json(res, 201, { prospect: publicProspect(lead) });
+    return json(res,201,{prospect:publicProspect(lead)});
   }
   return json(res, 400, { error: 'Unknown operation.' });
+}
+
+function fresh(r){
+  return r?.screeningVersion===2 && Date.now()-Date.parse(r.researchAt)<24*3600*1000;
+}
+function makeProspect({researchReport:report,skip,checkId,...business}){
+  return {...business,id:makeId(),websiteResearch:report,websiteStatus:'ai_no_site_found',
+    websiteEvidence:report.reason,currency:'USD',basePrice:300,quoteCurrency:'USD',
+    stage:'prospect',contactBasis:'not_reviewed',contactStatus:'not_contacted',
+    followUps:0,suppressed:false,createdAt:new Date().toISOString()};
+}
+function eligible(lead){
+  return fresh(lead.websiteResearch) && !knownPage(lead) && !decision(lead,lead.websiteResearch)
+    && ['ai_no_site_found','no_website_verified'].includes(lead.websiteStatus);
 }
 
 export async function discover(req, res) {
@@ -187,6 +167,7 @@ export async function research(req, res) {
     if (!lead.phone && report.phone) lead.phone = report.phone;
     const currentSocials = Array.isArray(lead.socialLinks) ? lead.socialLinks : [];
     lead.socialLinks = [...new Set([...currentSocials, ...(report.socialLinks || [])])].slice(0, 8);
+    if(!knownPage(lead) && !decision(lead,report)) lead.websiteStatus='ai_no_site_found';
     await writeState(state);
     return json(res, 200, { ok: true, report, prospect: publicProspect(lead), remainingToday: limit - used - 1 });
   } catch (error) {
@@ -215,9 +196,18 @@ export async function qualifyDiscovery(req, res) {
   if (!city || !country) return json(res, 400, { error: 'Enter both a city and country.' });
 
   try {
-    const discovered = await searchTomTomBusinesses({
-      city, country, category, filters: body.filters || {}
-    });
+    let discovered;
+    if (body.manual) {
+      const m=body.manual;
+      const business={name:safeString(m.name,120),city,country,category,source:'Manual entry',
+        phone:safeString(m.phone,60),email:safeString(m.email,180),websiteUrl:safeWebsite(m.websiteUrl),
+        socialLinks:Array.isArray(m.socialLinks)?m.socialLinks.slice(0,8).map(u=>safeWebsite(u)).filter(Boolean):[]};
+      if(!business.name || business.websiteUrl || knownPage(business))
+        return json(res,409,{error:'Enter a business name without an existing website.'});
+      discovered={results:[business]};
+    } else {
+      discovered=await searchTomTomBusinesses({ city, country, category, filters:body.filters||{} });
+    }
     const state = await readState();
     const day = new Date().toISOString().slice(0, 10);
     state.researchUsage = state.researchUsage || {};
@@ -234,14 +224,16 @@ export async function qualifyDiscovery(req, res) {
     const offset = Math.max(0, Math.min(discovered.results.length, Number(body.offset) || 0));
     const batchLimit = Math.max(1, Math.min(1, Number(process.env.DISCOVERY_RESEARCH_BATCH_SIZE || 1)));
     const available = Math.max(0, dailyLimit - used);
-    const pool = body.auto ? discovered.results.filter(b => !b.websiteUrl && !duplicate(b,state.prospects)
+    const pool = body.listingKey ? discovered.results.filter(b=>!b.websiteUrl &&
+      (b.tomtomId || b.name+'|'+b.address)===body.listingKey) : body.auto ? discovered.results.filter(b => !b.websiteUrl && !duplicate(b,state.prospects)
       && !body.seen?.includes(b.tomtomId || b.name+"|"+b.address)) : discovered.results.slice(offset);
+    if(body.listingKey && !pool.length) return json(res,409,{error:'Listing changed or has a website. Refresh search.'});
     if (body.auto && !pool.length) return json(res,200,{done:true});
     const batch = pool.slice(0,Math.min(batchLimit,available));
     if (!batch.length) {
       return json(res, 429, {
         error: available === 0
-          ? 'Daily online-research limit reached (' + dailyLimit + ' businesses). You can still browse the TomTom results and save leads.'
+          ? 'Daily online-research limit reached (' + dailyLimit + ' businesses). You can still browse listings and review completed checks.'
           : 'There are no more unresearched businesses in this result set.',
         remainingToday: available,
         totalResults: discovered.results.length,
@@ -282,22 +274,24 @@ export async function qualifyDiscovery(req, res) {
       latestState.researchUsage[day] = Math.max(0, Number(latestState.researchUsage[day] || 0) - failedCount);
       await writeState(latestState);
     }
-    if (body.auto && successCount) {
-      const item = researched[0];
-      const report = item.researchReport;
-      item.skip = decision(item,report);
-      if (!item.skip) {
-        const current = await readState();
-        if (duplicate(item,current.prospects)) item.skip = 'Already saved';
+    if (successCount) {
+      const item=researched[0];
+      item.skip=decision(item,item.researchReport);
+      if(!item.skip){
+        const current=await readState();
+        if(duplicate(item,current.prospects)) item.skip='Already saved';
         else {
-          const {researchReport,skip,...business} = item;
-          const lead = {...business,id:makeId(),websiteResearch:report,websiteStatus:'ai_no_site_found',
-            websiteEvidence:report.reason,currency:'USD',basePrice:300,quoteCurrency:'USD',
-            stage:'prospect',contactBasis:'not_reviewed',contactStatus:'not_contacted',
-            followUps:0,suppressed:false,createdAt:new Date().toISOString()};
-          current.prospects.unshift(lead);
+          current.checkedListings=Object.fromEntries(Object.entries(current.checkedListings||{})
+            .filter(([,v])=>fresh(v.researchReport) && !duplicate(item,[v])));
+          if(body.auto){
+            const lead=makeProspect(item);
+            current.prospects.unshift(lead);
+            item.savedId=lead.id;
+          } else {
+            item.checkId=makeId('check');
+            current.checkedListings[item.checkId]=item;
+          }
           await writeState(current);
-          item.savedId = lead.id;
         }
       }
     }
@@ -373,7 +367,7 @@ export async function generate(req, res) {
   const state = await readState();
   const lead = state.prospects.find(item => item.id === body.prospectId);
   if (!lead) return json(res, 404, { error: 'Prospect not found.' });
-  if (!['no_website_verified', 'website_found', 'ai_no_site_found'].includes(lead.websiteStatus)) return json(res, 409, { error: 'Verify the official website status first. An OSM listing without a website tag is not proof that no website exists.' });
+  if (!eligible(lead)) return json(res,409,{error:'Requires a clear web check from the last 24 hours. Run website research first.'});
   const day = new Date().toISOString().slice(0, 10);
   const used = Number(state.generationUsage[day] || 0);
   const limit = Math.max(1, Math.min(20, Number(process.env.MAX_WEBSITE_GENERATIONS_PER_DAY || 8)));
@@ -492,6 +486,7 @@ export async function action(req, res) {
     lead.contactBasis = 'reviewed';
     lead.contactBasisNote = safeString(body.note, 500);
   } else if (op === 'draftOutreach') {
+    if (!eligible(lead)) return json(res,409,{error:'Run website research before drafting.'});
     if (lead.contactBasis !== 'reviewed') return json(res, 409, { error: 'Review and record an appropriate contact basis first.' });
     if (lead.suppressed || lead.contactStatus === 'opt_out' || lead.contactStatus === 'rejected') {
       return json(res, 409, { error: 'This prospect is suppressed. No new outreach draft can be created.' });

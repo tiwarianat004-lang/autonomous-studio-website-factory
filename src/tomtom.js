@@ -1,3 +1,4 @@
+import {knownPage} from './presence.js';
 const CATEGORY_QUERY = {
   Cafe: 'cafe',
   Restaurant: 'restaurant',
@@ -92,8 +93,9 @@ export async function searchTomTomBusinesses({ city, country, category, filters 
     const name = safeText(poi.name, 120);
     const listed = safeWebsite(poi.url || '');
     const profile = listed && /(^|\.)(instagram|facebook|tiktok|linkedin|x|twitter|youtube)\.com$/i.test(new URL(listed).hostname);
-    const websiteUrl = profile ? '' : listed;
     const phone = safeText(poi.phone, 60);
+    const verifiedPage = knownPage({name,phone});
+    const websiteUrl = verifiedPage || (profile ? '' : listed);
     const brandNames = Array.isArray(poi.brands) ? poi.brands.map(brand => safeText(brand?.name, 80)).filter(Boolean).slice(0, 5) : [];
     const knownChain = /^(starbucks|costa(?: coffee)?|caff[eè] nero|pret a manger|greggs|tim hortons|dunkin(?:'|’)?(?: donuts)?|mcdonald'?s|kfc|burger king|subway|pizza hut|domino'?s|papa john'?s|five guys|itsu|wagamama|nando'?s|cafe coffee day|barista|blue tokai|third wave coffee)(?:\b|$)/i.test(name);
     const isBranded = brandNames.length > 0 || knownChain;
@@ -121,7 +123,7 @@ export async function searchTomTomBusinesses({ city, country, category, filters 
       socialLinks: profile ? [listed] : [],
       brandNames,
       isBranded,
-      websiteUrl,
+      websiteUrl, verifiedPage,
       websiteStatus: websiteUrl ? 'website_listed' : 'not_listed_in_tomtom',
       websiteEvidence: websiteUrl ? 'TomTom returned a website URL; verify it is the official site.' : 'TomTom did not return a website URL; this is not proof that no website exists.',
       lat: hasCoordinates ? resultLat : lat,
@@ -156,6 +158,6 @@ export async function searchTomTomBusinesses({ city, country, category, filters 
     filtersApplied: { noWebsiteOnly: onlyNoWebsite, requireContact, excludeBrands },
     mapUrl,
     attribution: 'Place search: © TomTom. Map display: © OpenStreetMap contributors.',
-    note: 'Results show businesses for which TomTom did not return a website URL. This does not prove the business has no website. Verify the official web presence before outreach. Standard TomTom Search returns phone and website fields when available; email and social profiles are not included in this search response.'
+    note: 'Known websites are excluded when the website filter is on. Other listings need independent web checks.'
   };
 }

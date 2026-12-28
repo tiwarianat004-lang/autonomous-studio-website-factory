@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 let appState = { prospects: [], payments: [], stats: {} };
 let selectedId = null;
 let searchResults = [];
-let researchOffset = 0;
+let discoveryQuery, checking=false;
 let toastTimer = null;
 
 function esc(value) {
@@ -76,7 +76,7 @@ function renderSelected() {
   const preview = p.generatedAt ? '<a class="preview-link" href="' + esc(p.previewUrl || '#') + '" target="_blank" rel="noreferrer">Open AI website preview ↗</a>' : '<p class="price-hint">No generated demo yet. Verify website status before generating.</p>';
   const photos = p.site?.imageAssets || [];
   const photoReview = p.site?.editorial ? '<p>Review photo sources and confirm permission before sharing. '+(photos.length ? photos.map((x,i)=>'<a target="_blank" rel="noreferrer" href="'+esc(x.sourceUrl||x.url)+'">Source '+(i+1)+'</a>').join(' · ') : 'No photos found. Add approved image URLs below.')+'</p><textarea id="photoUrls" placeholder="One HTTPS image URL per line">'+esc(photos.map(x=>x.url).join('\n'))+'</textarea><button class="button ghost small" data-action="photos">Update gallery</button>' : '';
-  const draft = !p.suppressed && p.outreachDraft && (!p.previewExpiresAt || Date.parse(p.previewExpiresAt)>Date.now()) ? '<div class="contact-draft">' + esc(p.outreachDraft) + '</div><button class="button ghost small" data-action="copy-draft">Copy email</button>' + (p.dm?'<div class="contact-draft">'+esc(p.dm)+'</div><button class="button ghost small" data-action="copy-dm">Copy DM</button>':'') : '';
+  const draft = p.canPitch && !p.suppressed && p.outreachDraft && (!p.previewExpiresAt || Date.parse(p.previewExpiresAt)>Date.now()) ? '<div class="contact-draft">' + esc(p.outreachDraft) + '</div><button class="button ghost small" data-action="copy-draft">Copy email</button>' + (p.dm?'<div class="contact-draft">'+esc(p.dm)+'</div><button class="button ghost small" data-action="copy-dm">Copy DM</button>':'') : '';
   const contactStatus = p.contactStatus || 'not_contacted';
   const contactLinks = [];
   if (p.phone) contactLinks.push('<a href="tel:' + esc(p.phone) + '">Call ' + esc(p.phone) + '</a>');
@@ -102,14 +102,14 @@ function renderSelected() {
       (research.officialWebsite ? '<p><b>Website candidate:</b> <a href="' + esc(research.officialWebsite) + '" target="_blank" rel="noreferrer">' + esc(research.officialWebsite) + ' ↗</a></p>' : '') +
       (researchSources ? '<div class="research-sources"><b>Evidence sources</b><div>' + researchSources + '</div></div>' : '') +
       ((research.limitations || []).length ? '<details class="research-limitations"><summary>Limitations and checks</summary><ul>' + research.limitations.slice(0, 5).map(item => '<li>' + esc(item) + '</li>').join('') + '</ul></details>' : '') +
-      (research.verdict === 'no_website_found' ? '<button class="button primary small" data-action="confirm-no-website">Confirm no website after review</button>' : '') +
+      (p.canPitch && research.verdict === 'no_website_found' ? '<button class="button primary small" data-action="confirm-no-website">Confirm no website after review</button>' : '') +
       '</div>'
     : '<div class="research-report research-empty"><b>AI online research not run yet</b><p>Search the web for this exact business, inspect likely website pages, check public listings and social profiles, and collect publicly listed business contact details.</p></div>';
 
   $('selectedDetails').className = '';
   $('selectedDetails').innerHTML = '<div class="detail-layout">' +
-    '<div class="detail-section"><h3>01 · Business information</h3><div class="price-hint">' + esc([p.category,p.city,p.country].filter(Boolean).join(' · ')) + '</div><div class="lead-contact">' + businessContacts + '</div>' + contactEditor + '<div class="research-action"><button class="button primary small" data-action="research">✦ Run AI website & contact research</button><div class="price-hint">Uses web search + AI analysis. Final website status remains under your review.</div></div>' + researchPanel + '<div class="field"><label>Website URL (if one exists)</label><input id="verifyWebsiteUrl" value="' + esc(p.websiteUrl || '') + '" placeholder="https://business.com"></div><div class="field"><label>Verification evidence / note</label><textarea id="verifyEvidence" placeholder="Where did you check, and when? A missing website URL in TomTom is not proof that no website exists.">' + esc(p.websiteEvidence || '') + '</textarea></div><div class="field"><label>Website status</label><select id="verifyStatus"><option value="needs_manual_check">Needs manual verification</option><option value="no_website_verified" ' + (p.websiteStatus === 'no_website_verified' ? 'selected' : '') + '>I verified: no website found</option><option value="website_found" ' + (p.websiteStatus === 'website_found' ? 'selected' : '') + '>Website exists</option></select></div><button class="button ghost small" data-action="verify-website">Save website check</button><div class="price-hint">Current status: ' + esc(p.websiteStatus || 'not verified') + '</div><hr><h3>02 · AI website concept</h3><div class="price-hint">AI uses only the business facts in this record. Review all generated copy before sharing.</div><button class="button primary" data-action="generate">✦ Generate full website</button>' + preview + photoReview + '</div>' +
-    '<div class="detail-section"><h3>03 · Outreach and client response</h3><div class="price-hint">Contact status: ' + esc(contactStatus.replaceAll('_',' ')) + (p.suppressed ? ' · SUPPRESSED' : '') + '</div><div class="field"><label>Contact method / basis reviewed</label><input id="contactBasisNote" value="' + esc(p.contactBasisNote || '') + '" placeholder="e.g. public business enquiry email, relevant B2B contact"></div><button class="button ghost small" data-action="contact-basis">Confirm contact review</button><div class="detail-actions"><button class="button ghost small" data-action="draft" ' + (p.suppressed ? 'disabled' : '') + '>Create outreach draft</button><button class="button ghost small" data-action="interested">Mark interested</button><button class="button ghost small" data-action="no-response">Record no response</button><button class="button danger small" data-action="reject">Declined / opt out</button></div><p class="price-hint">No-response follow-ups used: ' + Number(p.followUps || 0) + '/2. A rejection/opt-out blocks further drafts.</p>' + draft + '<hr><h3>04 · Quote and project</h3><div class="price-hint">Default base: ' + money(p.basePrice, p.currency) + ' · Domain and hosting extra. You approve negotiated prices.</div><div class="field"><label>Quote amount (' + esc(p.currency) + ')</label><input id="quoteAmount" type="number" min="1" step="1" value="' + esc(p.quoteAmount || p.basePrice) + '"></div><button class="button ghost small" data-action="quote">Save quote</button> ' + (p.quoteAmount ? '<button class="button ghost small" data-action="won">Mark accepted / won</button>' : '') + '<div class="field" style="margin-top:12px"><label>Payment received (' + esc(p.quoteCurrency || p.currency) + ')</label><input id="paymentAmount" type="number" min="0.01" step="0.01" placeholder="Amount actually received"></div><div class="field"><label>Conversion to INR (1 ' + esc(p.quoteCurrency || p.currency) + ' = ? INR)</label><input id="inrRate" type="number" min="0.0001" step="0.0001" value="' + (p.quoteCurrency === 'INR' || p.currency === 'INR' ? '1' : '') + '" placeholder="Enter current rate"></div><button class="button primary small" data-action="payment">Record received payment</button> <button class="button ghost small" data-action="delivered">Mark delivered</button></div>' +
+    '<div class="detail-section"><h3>01 · Business information</h3><div class="price-hint">' + esc([p.category,p.city,p.country].filter(Boolean).join(' · ')) + '</div><div class="lead-contact">' + businessContacts + '</div>' + contactEditor + '<div class="research-action"><button class="button primary small" data-action="research">✦ Run AI website & contact research</button><div class="price-hint">Uses web search + AI analysis. Final website status remains under your review.</div></div>' + researchPanel + '<div class="field"><label>Website URL (if one exists)</label><input id="verifyWebsiteUrl" value="' + esc(p.websiteUrl || '') + '" placeholder="https://business.com"></div><div class="field"><label>Verification evidence / note</label><textarea id="verifyEvidence" placeholder="Where did you check, and when? A missing website URL in TomTom is not proof that no website exists.">' + esc(p.websiteEvidence || '') + '</textarea></div><div class="field"><label>Website status</label><select id="verifyStatus"><option value="needs_manual_check">Needs manual verification</option><option value="no_website_verified" ' + (p.websiteStatus === 'no_website_verified' ? 'selected' : '') + '>I verified: no website found</option><option value="website_found" ' + (p.websiteStatus === 'website_found' ? 'selected' : '') + '>Website exists</option></select></div><button class="button ghost small" data-action="verify-website">Save website check</button><div class="price-hint">Current status: ' + esc(p.websiteStatus || 'not verified') + '</div><hr><h3>02 · AI website concept</h3><div class="price-hint">AI uses only the business facts in this record. Review all generated copy before sharing.</div><button class="button primary" data-action="generate" ' + (p.canPitch?'':'disabled') + '>✦ Generate full website</button>' + (p.canPitch?'':'<p>Requires a successful web check within 24 hours. Businesses with an existing or possible site are excluded.</p>') + '' + preview + photoReview + '</div>' +
+    '<div class="detail-section"><h3>03 · Outreach and client response</h3><div class="price-hint">Contact status: ' + esc(contactStatus.replaceAll('_',' ')) + (p.suppressed ? ' · SUPPRESSED' : '') + '</div><div class="field"><label>Contact method / basis reviewed</label><input id="contactBasisNote" value="' + esc(p.contactBasisNote || '') + '" placeholder="e.g. public business enquiry email, relevant B2B contact"></div><button class="button ghost small" data-action="contact-basis">Confirm contact review</button><div class="detail-actions"><button class="button ghost small" data-action="draft" ' + (p.suppressed || !p.canPitch ? 'disabled' : '') + '>Create outreach draft</button><button class="button ghost small" data-action="interested">Mark interested</button><button class="button ghost small" data-action="no-response">Record no response</button><button class="button danger small" data-action="reject">Declined / opt out</button></div><p class="price-hint">No-response follow-ups used: ' + Number(p.followUps || 0) + '/2. A rejection/opt-out blocks further drafts.</p>' + draft + '<hr><h3>04 · Quote and project</h3><div class="price-hint">Default base: ' + money(p.basePrice, p.currency) + ' · Domain and hosting extra. You approve negotiated prices.</div><div class="field"><label>Quote amount (' + esc(p.currency) + ')</label><input id="quoteAmount" type="number" min="1" step="1" value="' + esc(p.quoteAmount || p.basePrice) + '"></div><button class="button ghost small" data-action="quote">Save quote</button> ' + (p.quoteAmount ? '<button class="button ghost small" data-action="won">Mark accepted / won</button>' : '') + '<div class="field" style="margin-top:12px"><label>Payment received (' + esc(p.quoteCurrency || p.currency) + ')</label><input id="paymentAmount" type="number" min="0.01" step="0.01" placeholder="Amount actually received"></div><div class="field"><label>Conversion to INR (1 ' + esc(p.quoteCurrency || p.currency) + ' = ? INR)</label><input id="inrRate" type="number" min="0.0001" step="0.0001" value="' + (p.quoteCurrency === 'INR' || p.currency === 'INR' ? '1' : '') + '" placeholder="Enter current rate"></div><button class="button primary small" data-action="payment">Record received payment</button> <button class="button ghost small" data-action="delivered">Mark delivered</button></div>' +
     '</div><div class="source-note">Source: ' + esc(p.source || 'Manual') + (p.sourceLicense === 'ODbL' ? ' · © OpenStreetMap contributors · ODbL' : (p.sourceLicense === 'TomTom' ? ' · © TomTom' : '')) + (p.sourceUrl ? ' · <a href="' + esc(p.sourceUrl) + '" target="_blank" rel="noreferrer">Source record</a>' : '') + '</div>';
 }
 
@@ -129,9 +129,9 @@ $('logoutBtn').addEventListener('click', async () => { try { await api('logout',
 $('refreshBtn').addEventListener('click', () => refresh().then(() => showToast('Workspace refreshed.')).catch(e => showToast(e.message,true)));
 
 $('discoveryForm').addEventListener('submit', async e => {
-  e.preventDefault(); const button = e.submitter; setBusy(button,true,'Searching'); $('discoveryStatus').textContent='Searching TomTom and filtering potential leads…';
+  e.preventDefault(); if(checking)return; const button = e.submitter; setBusy(button,true,'Searching'); $('discoveryStatus').textContent='Searching TomTom and filtering potential leads…';
   try {
-    const data = await api('discover','POST',{
+    const query = {
       city:$('searchCity').value,
       country:$('searchCountry').value,
       category:$('searchCategory').value,
@@ -140,14 +140,16 @@ $('discoveryForm').addEventListener('submit', async e => {
         requireContact:$('filterRequireContact').checked,
         excludeBrands:$('filterExcludeBrands').checked
       }
-    });
+    };
+    const data=await api('discover','POST',query);
+    discoveryQuery=query;
     searchResults = data.results || [];
-    researchOffset = 0;
     $('qualifyResultsBtn').disabled = !searchResults.length;
-    $('discoveryAiStatus').textContent = 'AI investigates one business per click to stay within free-tier limits. Results are not saved as prospects.';
-    $('discoveryStatus').textContent = searchResults.length + ' potential leads from ' + (data.rawResultCount || 0) + ' TomTom records near ' + data.location + '. ' + data.note;
+    $('discoveryAiStatus').textContent = 'Only businesses that pass web checks can be saved.';
+    $('discoveryStatus').textContent = searchResults.length + ' map listings from ' + (data.rawResultCount || 0) + ' TomTom records near ' + data.location + '. ' + data.note;
     $('mapFrame').src = data.mapUrl;
     renderDiscovery();
+    await checkListing();
   } catch (error) { $('discoveryStatus').textContent=error.message; showToast(error.message,true); }
   finally { setBusy(button,false); }
 });
@@ -177,96 +179,72 @@ function renderDiscovery() {
     const aiBlock = report
       ? '<div class="discovery-ai-result"><div><b>' + esc(verdict) + '</b><span>' + Number(report.confidence || 0) + '% confidence</span></div>' +
         '<p>' + esc(report.summary || report.reason || '') + '</p>' +
-        (report.officialWebsite ? '<small>Website: <a href="' + esc(report.officialWebsite) + '" target="_blank" rel="noreferrer">Open likely official website ↗</a></small>' : '') +
+        (report.candidateUrl ? '<small>Website: <a href="' + esc(report.candidateUrl) + '" target="_blank" rel="noreferrer">Review website ↗</a></small>' : '') +
         '<small class="discovery-evidence">' + (report.sources || []).slice(0,4).map(source => '<a href="' + esc(source.url) + '" target="_blank" rel="noreferrer">' + esc(source.title || source.url) + ' ↗</a>').join(' · ') + '</small></div>'
       : r.researchError ? '<div class="discovery-ai-result error"><b>' + esc(verdict) + '</b></div>' : '';
     const websiteNote = report?.verdict === 'website_found'
       ? '<small class="website-found">Official website candidate found</small>'
       : r.websiteUrl ? '<small>Website URL listed: <a href="' + esc(r.websiteUrl) + '" target="_blank" rel="noreferrer">Open ↗</a></small>'
-      : '<small class="website-missing">TomTom has no website URL listed</small>';
+      : '<small class="website-missing">' + esc(r.savedId?'Saved':r.skip || (r.checkId?'Web check passed':r.researchError?'Check failed · blocked':'Unchecked · cannot save')) + '</small>';
     const brandNote = r.isBranded ? '<small class="brand-note">Brand: ' + esc((r.brandNames || []).join(', ') || 'possible chain') + '</small>' : '';
     const sourceLink = r.sourceUrl ? '<a class="button ghost small" href="' + esc(r.sourceUrl) + '" target="_blank" rel="noreferrer">View map</a>' : '';
-    const addLabel = report ? 'Save to prospects' : 'Add prospect';
-    return '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small>' + address + '<small class="contact-line">' + contact + '</small>' + websiteNote + brandNote + aiBlock + '<div class="card-actions"><button class="button primary small" data-add-discovery="' + i + '">' + addLabel + '</button>' + sourceLink + '</div></div>';
+    const action = r.websiteUrl || r.savedId || r.skip ? '' :
+      '<button class="button primary small" '+(checking?'disabled ':'')+'data-screen="'+i+'">'+
+      (r.checkId?'Save prospect':r.busy?'Checking…':'Check website')+'</button>';
+    return '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small>' + address + '<small class="contact-line">' + contact + '</small>' + websiteNote + brandNote + aiBlock + '<div class="card-actions">' + action + sourceLink + '</div></div>';
   }).join('');
 }
 
-async function runDiscoveryAiBatch() {
-  if (!searchResults.length) return;
-  const button = $('qualifyResultsBtn');
-  setBusy(button,true,'AI researching');
-  $('discoveryAiStatus').textContent = 'Investigating the next business directly from search results. You do not need to add prospects first.';
-  try {
-    const data = await api('qualify','POST',{
-      city:$('searchCity').value,
-      country:$('searchCountry').value,
-      category:$('searchCategory').value,
-      offset:researchOffset,
-      filters:{
-        noWebsiteOnly:$('filterNoWebsite').checked,
-        requireContact:$('filterRequireContact').checked,
-        excludeBrands:$('filterExcludeBrands').checked
-      }
-    });
-    const byId = new Map(searchResults.map((item,index) => [
-      item.tomtomId || (item.name + '|' + item.address), index
-    ]));
-    for (const researched of data.results || []) {
-      const key = researched.tomtomId || (researched.name + '|' + researched.address);
-      const index = byId.get(key);
-      if (index !== undefined) searchResults[index] = { ...searchResults[index], ...researched };
-    }
-    researchOffset = Number(data.nextOffset || researchOffset);
-    $('discoveryAiStatus').textContent = data.successCount + ' businesses AI-researched · ' + data.failedCount + ' failed · ' + data.remainingToday + ' research runs remaining today. Results are still in discovery, not Prospects.';
-    $('discoveryStatus').textContent = data.note || $('discoveryStatus').textContent;
+const pendingListing = b=>!b.websiteUrl && !b.researchReport && !b.researchError && !b.savedId;
+async function checkListing(b=searchResults.find(pendingListing)){
+  if(checking)return;
+  if(!b){$('qualifyResultsBtn').disabled=true;return}
+  checking=true;
+  b.busy=true;
+  $('qualifyResultsBtn').disabled=true;
+  const status=$('discoveryAiStatus');
+  status.textContent='Checking '+b.name+' against web results…';
+  renderDiscovery();
+  try{
+    const data=await api('qualify','POST',{...discoveryQuery,listingKey:b.tomtomId||b.name+'|'+b.address});
+    Object.assign(b,{researchError:''},data.results[0]);
+    status.textContent=b.name+' · '+(b.researchError||b.skip||'No site found in checked sources')+
+      ' · '+data.remainingToday+' checks left today';
+  }catch(error){b.researchError=error.message;status.textContent=error.message}
+  finally{
+    checking=false;
+    b.busy=false;
+    $('qualifyResultsBtn').disabled=!searchResults.some(pendingListing);
     renderDiscovery();
-    showToast('AI research completed for ' + data.successCount + ' business; ' + data.failedCount + ' failed.');
-  } catch (error) {
-    $('discoveryAiStatus').textContent = error.message;
-    showToast(error.message,true);
-  } finally {
-    setBusy(button,false);
-    button.disabled = researchOffset >= searchResults.length || !searchResults.length;
-    if (!button.disabled) button.textContent = '✦ Research next business';
   }
 }
-
-$('qualifyResultsBtn').addEventListener('click', runDiscoveryAiBatch);
-
-$('discoveryResults').addEventListener('click', async e => {
-  const button=e.target.closest('[data-add-discovery]'); if(!button)return;
-  const r=searchResults[Number(button.dataset.addDiscovery)]; if(!r)return;
-  try {
-    const result=await api('data','POST',{
-      op:'createProspect',
-      ...r,
-      name:r.name,
-      email:r.email || '',
-      phone:r.phone || '',
-      socialLinks:r.socialLinks || [],
-      websiteUrl:r.websiteUrl || '',
-      websiteResearch:r.researchReport || null,
-      websiteEvidence:r.researchReport?.summary || r.researchReport?.reason || r.websiteEvidence || '',
-      websiteStatus:r.researchReport?.verdict === 'website_found' ? 'website_found' : 'not_verified'
-    });
-    selectedId=result.prospect.id;
+$('qualifyResultsBtn').onclick=()=>checkListing();
+$('discoveryResults').addEventListener('click',async e=>{
+  const button=e.target.closest('[data-screen]');
+  if(!button || checking)return;
+  const b=searchResults[Number(button.dataset.screen)];
+  if(!b.checkId)return checkListing(b);
+  setBusy(button,true,'Saving');
+  try{
+    const result=await api('data','POST',{op:'createProspect',checkId:b.checkId});
+    selectedId=b.savedId=result.prospect.id;
     await refresh();
-    showToast('Business saved to Prospects & Projects.');
-  } catch(error){showToast(error.message,true);}
+    showToast('Prospect saved.');
+  }catch(error){delete b.checkId;showToast(error.message,true)}
+  finally{renderDiscovery()}
 });
-
 
 $('manualProspectForm').addEventListener('submit', async e => {
   e.preventDefault();
   const button = e.submitter; setBusy(button, true, 'Adding');
   try {
-    const result = await api('data','POST',{
-      op:'createProspect', name:$('manualName').value, category:$('manualCategory').value,
-      city:$('manualCity').value, country:$('manualCountry').value,
-      email:$('manualEmail').value, phone:$('manualPhone').value, socialLinks:$('manualSocialLinks').value.split(',').map(value => value.trim()).filter(Boolean), websiteUrl:$('manualWebsite').value,
-      source:'Manually researched prospect'
-    });
-    $('manualProspectForm').reset(); selectedId = result.prospect.id; await refresh();
+    const result=await api('qualify','POST',{auto:true,city:$('manualCity').value,
+      country:$('manualCountry').value,category:$('manualCategory').value,manual:{
+      name:$('manualName').value,email:$('manualEmail').value,phone:$('manualPhone').value,
+      socialLinks:$('manualSocialLinks').value.split(',').map(x=>x.trim()).filter(Boolean),websiteUrl:$('manualWebsite').value}});
+    const b=result.results?.[0];
+    if(!b?.savedId)throw new Error(b?.researchError||b?.skip||'Already saved or excluded.');
+    $('manualProspectForm').reset(); selectedId=b.savedId; await refresh();
     showToast('Prospect added to your pipeline.');
   } catch(error) { showToast(error.message,true); }
   finally { setBusy(button,false); }
@@ -376,6 +354,16 @@ $('batchStart').onclick=async()=>{
       const b=data.results[0]
       seen.push(b.tomtomId||b.name+'|'+b.address)
       row.textContent=b.name+' · '+(b.researchError||b.skip||'Building site…')
+      const match=searchResults.find(x=>b.tomtomId?x.tomtomId===b.tomtomId:x.name===b.name&&x.address===b.address)
+      if(match){Object.assign(match,b,{checkId:null});renderDiscovery()}
+      if(b.researchReport?.candidateUrl){
+        const site=document.createElement('a')
+        site.href=b.researchReport.candidateUrl
+        site.rel='noreferrer'
+        site.target='_blank'
+        site.textContent=' Review website ↗'
+        row.append(site)
+      }
       if(b.researchError) break
       if(b.savedId){
         try{
