@@ -272,6 +272,12 @@ export async function researchBusinessOnline(lead) {
   const sources = sourceUrls.length ? sourceUrls : webResults.slice(0, 8).map(item => item.url);
 
   return {
+    incomplete: Boolean(searchErrors.length || extractError),
+    possibleDomain: Boolean(officialWebsite || webResults.some(({url}) => {
+      if (isSocialUrl(url) || isDirectoryUrl(url)) return false;
+      const slug = text(lead.name).toLowerCase().replace(/[^a-z0-9]/g,'');
+      return slug.length >= 4 && hostOf(url).replace(/[^a-z0-9]/g,'').includes(slug);
+    })),
     verdict,
     confidence,
     businessMatch,
@@ -335,7 +341,7 @@ export async function researchCafeAssets(lead) {
 
   const name = text(lead.name, 120);
   const location = [lead.address, lead.city, lead.country].filter(Boolean).map(value => text(value, 180)).join(', ');
-  const query = '"' + name.replace(/"/g, '') + '" ' + location + ' cafe menu coffee food brunch official photos';
+  const query = '"' + name.replace(/"/g, '') + '" ' + location + ' ' + lead.category + ' official photos ' + (/cafe|restaurant|bakery/i.test(lead.category) ? 'menu' : 'services');
   let search;
   try {
     search = await postTavily('search', apiKey, {
@@ -394,7 +400,7 @@ export async function researchCafeAssets(lead) {
     try {
       const response = await postTavily('extract', apiKey, {
         urls: candidatePages.map(page => page.url),
-        query: 'Extract the actual menu item names, descriptions and prices where shown. Also extract genuine photographs of this business, its food and drinks, interior, exterior and brand. Prioritise actual business assets, not logos, icons, maps or decorative graphics.',
+        query: 'Extract actual services or menu item names, descriptions and prices where shown. Also extract genuine photographs of this business, its food and drinks, interior, exterior and brand. Prioritise actual business assets, not logos, icons, maps or decorative graphics.',
         chunks_per_source: 3,
         extract_depth: 'basic',
         include_images: true,
@@ -417,7 +423,7 @@ export async function researchCafeAssets(lead) {
   }
 
   const menuEvidence = [
-    ...results.map(item => 'SEARCH RESULT: ' + text(item.title, 180) + '\\n' + validHttpUrl(item.url) + '\\n' + text(item.content, 1800)),
+    ...results.filter(item=>candidatePages.some(p=>p.url===item.url)).map(item => 'SEARCH RESULT: ' + text(item.title, 180) + '\\n' + validHttpUrl(item.url) + '\\n' + text(item.content, 1800)),
     ...extracted.map(item => 'EXTRACTED BUSINESS PAGE: ' + item.url + '\\n' + item.rawContent)
   ].join('\\n\\n---\\n\\n').slice(0, 14000);
 
@@ -426,7 +432,7 @@ export async function researchCafeAssets(lead) {
     const page = candidatePages.find(candidate => candidate.url === item.url);
     for (const image of item.images) {
       const url = imageUrlCandidate(image);
-      if (!url || imageList.some(existing => existing.url === url)) continue;
+      if (!url.startsWith('https://') || imageList.some(existing => existing.url === url)) continue;
       imageList.push({
         url,
         alt: text(typeof image === 'object' ? image.description : '', 180) || 'Photo extracted from a public business page',
