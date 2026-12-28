@@ -90,7 +90,9 @@ export async function searchTomTomBusinesses({ city, country, category, filters 
     const resultLon = Number(position.lon);
     const id = safeText(item.id, 160);
     const name = safeText(poi.name, 120);
-    const websiteUrl = safeWebsite(poi.url || '');
+    const listed = safeWebsite(poi.url || '');
+    const profile = listed && /(^|\.)(instagram|facebook|tiktok|linkedin|x|twitter|youtube)\.com$/i.test(new URL(listed).hostname);
+    const websiteUrl = profile ? '' : listed;
     const phone = safeText(poi.phone, 60);
     const brandNames = Array.isArray(poi.brands) ? poi.brands.map(brand => safeText(brand?.name, 80)).filter(Boolean).slice(0, 5) : [];
     const knownChain = /^(starbucks|costa(?: coffee)?|caff[eè] nero|pret a manger|greggs|tim hortons|dunkin(?:'|’)?(?: donuts)?|mcdonald'?s|kfc|burger king|subway|pizza hut|domino'?s|papa john'?s|five guys|itsu|wagamama|nando'?s|cafe coffee day|barista|blue tokai|third wave coffee)(?:\b|$)/i.test(name);
@@ -116,7 +118,7 @@ export async function searchTomTomBusinesses({ city, country, category, filters 
       address: fullAddress,
       email: '',
       phone,
-      socialLinks: [],
+      socialLinks: profile ? [listed] : [],
       brandNames,
       isBranded,
       websiteUrl,

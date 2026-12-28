@@ -4,8 +4,15 @@ An owner-only website-sales workspace. It helps you discover small businesses, r
 
 ## Default pricing
 
-- India: ₹5,000 (INR)
-- Other markets: US$300 (USD)
+New leads use US$300 in every market. Existing quotes remain unchanged.
+
+## Quick start
+
+Sign in, enter a city and country, select a category, and click Run batch. Keep the tab open. Start with one listing to check your provider configuration. Each listing uses TomTom and up to three Tavily searches plus extraction and Groq analysis. Each generated preview uses additional search, extraction and generation calls. Check your provider limits before increasing the batch size.
+
+The batch saves confirmed identity matches with at least two source domains, a score of 75 or higher, a contact and no official website found. Review the evidence, photo rights, contact details, availability and prices before sharing. Use Review to open the prospect, replace or remove pictures in Update gallery and open the preview. Anyone with the link can view it for 14 days. Regenerating replaces the previous link. Email and social drafts are prepared automatically. No message is sent. If generation fails, retry from the saved prospect.
+
+Run node pipeline.test.mjs to check qualification and draft rules.
 
 These are starting quote amounts, not automatic commitments. Scope, hosting, domains, integrations, taxes and ongoing maintenance should be priced separately. The owner approves all quotes and client commitments.
 
@@ -16,13 +23,11 @@ These are starting quote amounts, not automatic commitments. Scope, hosting, dom
 - User-initiated TomTom Search API business discovery by city and category, with optional filters for no website URL listed, a public phone number, and TomTom-listed brands.
 - AI-assisted online website verification: three targeted Tavily web searches, extraction of up to three likely business website pages, and Groq Free tier evidence classification.
 - Public business contact research from indexed sources: generic business email addresses, phone numbers and social profile URLs when they appear in the evidence.
-- AI research labels a business as website found, no website found in searched evidence, or uncertain; the owner must still confirm the no-website conclusion before generating a prospect website.
+- AI research labels a business as website found, no website found in searched evidence, or uncertain.
 - TomTom not listing a website is not proof that none exists.
 - Stores available business phone numbers and manually researched email/social links on prospect records.
 - AI-generated category-aware website content and design theme using Groq Free tier.
-- Premium cafe/restaurant website template with researched business photographs where available, fallback sample imagery, sticky responsive navigation, floating contact/directions actions, filterable menu highlights, interactive menu dialogs, visual gallery and mobile-first layout.
-- Cafe website generation runs a targeted Tavily menu/photo research pass, extracts menu evidence and image URLs from the business's official website or linked public social profiles, and saves image/menu source links with the preview.
-- Sourced public photos are marked as requiring the business's permission before production reuse; sample photography is used when no reliable business-owned images are found.
+- New previews use category-specific research, a photo carousel, expandable menu or service details and floating contact links. A monogram appears if images are unavailable. Review all photos and their sources before use.
 - Server-rendered responsive website concept with a 14-day private preview URL.
 - Contact-basis review and personalised outreach draft generation (draft only; no automatic email sending).
 - Interested / no-response / opt-out status, maximum two no-response follow-up records.

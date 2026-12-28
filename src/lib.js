@@ -1,3 +1,4 @@
+import { editorial } from './editorial.js';
 import { get, put } from '@vercel/blob';
 import crypto from 'node:crypto';
 
@@ -287,8 +288,7 @@ export function verifyOwnerPassword(password) {
 }
 
 export function defaultPrice(country) {
-  const isIndia = /^(india|in)$/i.test(String(country || '').trim());
-  return isIndia ? { currency: 'INR', amount: 5000 } : { currency: 'USD', amount: 300 };
+  return { currency:'USD', amount:300 };
 }
 
 export function publicProspect(lead) {
@@ -424,6 +424,7 @@ function renderCafeWebsite(lead, site, palette) {
 export function renderWebsite(lead) {
   const site = lead.site || {};
   const p = palettes[site.theme] || palettes.warm;
+  if (site.editorial) return editorial(lead,p,escapeHtml);
   const category = String(lead.category || '').toLowerCase();
   if (/cafe|coffee|bakery|restaurant|brunch|bistro|food/.test(category)) {
     return renderCafeWebsite(lead, site, p);
