@@ -53,3 +53,29 @@ assert.equal(sourceGroup('https://m.example.co.uk/a'),'example.co.uk')
 assert(decision(b,{...r,sources:[{url:'https://m.example.co.uk/a'},{url:'https://uk.example.co.uk/b'}]}))
 assert.equal(corroborates(four,{title:'Four Regions Restaurant',content:'102-104 Kew Road Richmond 0208 940 9044'}),false)
 assert(corroborates(four,{title:'Four Regions',content:'252 Westminster Bridge Road'}))
+
+import {groqChat} from './src/groq.js'
+const calls=[]
+process.env.GEMINI_API_KEY='mock-gemini'
+let status=429
+globalThis.fetch=async(url,opts)=>{
+  calls.push(url)
+  if(url.includes('api.groq.com')){
+    assert(!opts.headers['x-goog-api-key'])
+    return Response.json(status===200?{choices:[{message:{content:'primary'}}]}:{},{status})
+  }
+  assert.equal(opts.headers['x-goog-api-key'],'mock-gemini')
+  assert(!opts.headers.Authorization)
+  assert.equal(JSON.parse(opts.body).generationConfig.responseMimeType,'application/json')
+  return Response.json({candidates:[{content:{parts:[{text:'{"ok":true}'}]},finishReason:'STOP'}]})
+}
+assert.equal(await groqChat({prompt:'test'}),'{"ok":true}')
+assert.equal(calls.length,2)
+status=200
+assert.equal(await groqChat({prompt:'test'}),'primary')
+status=401
+await assert.rejects(groqChat({prompt:'test'}),/rejected/)
+delete process.env.GEMINI_API_KEY
+status=429
+await assert.rejects(groqChat({prompt:'test'}),/rate limit/)
+assert.equal(calls.length,5)

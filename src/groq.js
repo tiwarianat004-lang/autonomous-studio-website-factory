@@ -1,6 +1,6 @@
 const DEFAULT_MODEL = 'openai/gpt-oss-20b';
 
-export async function groqChat({
+async function requestGroq({
   prompt,
   temperature = 0.2,
   maxTokens = 1600,
@@ -42,6 +42,7 @@ export async function groqChat({
   } catch (cause) {
     const error = new Error('Could not reach the free Groq AI service. Check the deployment network and try again.');
     error.statusCode = 502;
+    error.transient = true;
     error.cause = cause;
     throw error;
   }
@@ -56,6 +57,7 @@ export async function groqChat({
         ? 'Groq Free tier rate limit reached.' + (retryAfter > 0 ? ' Retry after about ' + retryAfter + ' seconds.' : ' Wait for the quota window to reset.') + (providerMessage ? ' Details: ' + providerMessage : '')
         : 'Groq AI request failed (HTTP ' + response.status + ').' + (providerMessage ? ' Details: ' + providerMessage : '');
     const error = new Error(message);
+    error.transient = response.status === 429 || response.status >= 500;
     error.statusCode = response.status === 429 ? 429 : (response.status === 401 || response.status === 403 ? 502 : 502);
     throw error;
   }
@@ -67,4 +69,44 @@ export async function groqChat({
     throw error;
   }
   return content;
+}
+
+async function requestGemini({prompt,temperature=0.2,maxTokens=1600,jsonMode=true}, key){
+  const model=process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+  if(!/^[a-z0-9.-]+$/i.test(model)) throw new Error('Invalid GEMINI_MODEL setting.');
+  let response;
+  try {
+    response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({
+        contents:[{role:'user',parts:[{text:String(prompt||'')}]}],
+        generationConfig:{temperature,maxOutputTokens:maxTokens,...(jsonMode?{responseMimeType:'application/json'}:{})}
+      }),
+      signal:AbortSignal.timeout(18000)
+    });
+  } catch {
+    throw Object.assign(new Error('Groq unavailable and Gemini timed out. Retry later.'),{statusCode:502});
+  }
+  if(!response.ok){
+    const msg=response.status===429?'Both Groq and Gemini are rate limited. Retry later.':
+      'Groq unavailable. Gemini returned HTTP '+response.status+'. Check GEMINI_API_KEY and GEMINI_MODEL in Vercel.';
+    throw Object.assign(new Error(msg),{statusCode:response.status===429?429:502});
+  }
+  const payload=await response.json();
+  const candidate=payload.candidates?.[0];
+  const answer=candidate?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('').trim();
+  if(!answer || (candidate.finishReason && candidate.finishReason!=='STOP'))
+    throw Object.assign(new Error('Gemini did not return a complete response. Retry later.'),{statusCode:502});
+  return answer;
+}
+
+export async function groqChat(options){
+  const key=process.env.GEMINI_API_KEY?.trim();
+  if(!process.env.GROQ_API_KEY && key) return requestGemini(options,key);
+  try {return await requestGroq(options)}
+  catch(error){
+    if(!key || !error.transient) throw error;
+    return requestGemini(options,key);
+  }
 }
