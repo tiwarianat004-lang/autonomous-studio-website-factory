@@ -1,8 +1,10 @@
+import {customDomain,sourceGroup} from './presence.js'
 export function decision(b, r) {
   if (b.websiteUrl || r.officialWebsite || r.verdict === 'website_found') return 'Website listed or found'
+  if(customDomain(b.email)||customDomain(r.email)||r.customMail) return 'Business email domain needs review'
   if (r.verdict !== 'no_website_found' || r.businessMatch !== 'confirmed' ||
       !(r.confidence >= 75) || r.incomplete || r.possibleDomain) return 'Check identity or possible website'
-  const hosts = new Set(r.sources.map(s => new URL(s.url).hostname.replace(/^www\./,'')))
+  const hosts = new Set(r.sources.map(s => sourceGroup(s.url)))
   if (hosts.size < 2) return 'Needs more independent sources'
   if (!(b.phone || b.email || b.socialLinks?.length)) return 'No contact found'
   return ''

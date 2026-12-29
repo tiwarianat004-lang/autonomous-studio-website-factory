@@ -95,7 +95,7 @@ function renderSelected() {
     '<a href="' + esc(source.url) + '" target="_blank" rel="noreferrer">' + esc(source.title || source.url) + ' ↗</a>'
   ).join('<span class="research-separator"> · </span>');
   const researchPanel = research
-    ? '<div class="research-report"><div class="research-report-top"><b>' + esc(researchVerdict) + '</b><span>' + Number(research.confidence || 0) + '% confidence</span></div>' +
+    ? '<div class="research-report"><div class="research-report-top"><b>' + esc(researchVerdict) + '</b><span>' + (p.canPitch?'Check passed':'On hold') + '</span></div>' +
       '<p>' + esc(research.summary || research.reason || 'No summary supplied.') + '</p>' +
       '<small>Checked ' + esc(research.researchAt ? new Date(research.researchAt).toLocaleString() : 'recently') +
       ' · ' + Number(research.searchResultCount || 0) + ' web results · ' + Number(research.extractPagesReviewed || 0) + ' pages inspected</small>' +
@@ -128,111 +128,122 @@ $('loginForm').addEventListener('submit', async e => {
 $('logoutBtn').addEventListener('click', async () => { try { await api('logout','POST',{}); } catch {} $('appView').classList.add('hidden'); $('loginView').classList.remove('hidden'); });
 $('refreshBtn').addEventListener('click', () => refresh().then(() => showToast('Workspace refreshed.')).catch(e => showToast(e.message,true)));
 
-$('discoveryForm').addEventListener('submit', async e => {
-  e.preventDefault(); if(checking)return; const button = e.submitter; setBusy(button,true,'Searching'); $('discoveryStatus').textContent='Searching TomTom and filtering potential leads…';
-  try {
-    const query = {
-      city:$('searchCity').value,
-      country:$('searchCountry').value,
-      category:$('searchCategory').value,
-      filters:{
-        noWebsiteOnly:$('filterNoWebsite').checked,
-        requireContact:$('filterRequireContact').checked,
-        excludeBrands:$('filterExcludeBrands').checked
-      }
-    };
-    const data=await api('discover','POST',query);
-    discoveryQuery=query;
-    searchResults = data.results || [];
-    $('qualifyResultsBtn').disabled = !searchResults.length;
-    $('discoveryAiStatus').textContent = 'Only businesses that pass web checks can be saved.';
-    $('discoveryStatus').textContent = searchResults.length + ' map listings from ' + (data.rawResultCount || 0) + ' TomTom records near ' + data.location + '. ' + data.note;
-    $('mapFrame').src = data.mapUrl;
-    renderDiscovery();
-    await checkListing();
-  } catch (error) { $('discoveryStatus').textContent=error.message; showToast(error.message,true); }
-  finally { setBusy(button,false); }
-});
+let pendingKeys=[], stopping=false, remaining=null;
+const activeLead=b=>b?.checkId && !b.skip && !b.websiteUrl && !b.researchError &&
+  b.researchReport?.verdict==='no_website_found' && !b.researchReport.possibleDomain &&
+  !b.researchReport.incomplete && Date.now()-Date.parse(b.researchReport.researchAt)<86400000;
 
-function renderDiscovery() {
-  const host = $('discoveryResults');
-  if (!searchResults.length) {
-    host.className='discovery-results empty-state';
-    host.textContent='No businesses matched these filters. Try a larger city or uncheck the phone / brand filters.';
-    return;
-  }
-  host.className='discovery-results';
-  host.innerHTML = searchResults.map((r,i) => {
-    const phone = r.phone ? '<a href="tel:' + esc(r.phone) + '">Call ' + esc(r.phone) + '</a>' : '';
-    const email = r.email ? '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : '';
-    const socials = (Array.isArray(r.socialLinks) ? r.socialLinks : []).map(url =>
-      '<a href="' + esc(url) + '" target="_blank" rel="noreferrer">Social ↗</a>'
-    ).join(' · ');
-    const contact = [phone,email,socials].filter(Boolean).join(' · ') || 'No public contact detail returned yet';
-    const address = r.address ? '<small>' + esc(r.address) + '</small>' : '';
-    const report = r.researchReport;
-    const verdict = report?.verdict === 'website_found' ? 'Likely official website found'
-      : report?.verdict === 'no_website_found' ? 'No official website found in searched evidence'
-      : report?.verdict === 'uncertain' ? 'Website status uncertain'
-      : r.researchError ? 'AI research failed: ' + r.researchError
-      : 'Not researched yet';
-    const aiBlock = report
-      ? '<div class="discovery-ai-result"><div><b>' + esc(verdict) + '</b><span>' + Number(report.confidence || 0) + '% confidence</span></div>' +
-        '<p>' + esc(report.summary || report.reason || '') + '</p>' +
-        (report.candidateUrl ? '<small>Website: <a href="' + esc(report.candidateUrl) + '" target="_blank" rel="noreferrer">Review website ↗</a></small>' : '') +
-        '<small class="discovery-evidence">' + (report.sources || []).slice(0,4).map(source => '<a href="' + esc(source.url) + '" target="_blank" rel="noreferrer">' + esc(source.title || source.url) + ' ↗</a>').join(' · ') + '</small></div>'
-      : r.researchError ? '<div class="discovery-ai-result error"><b>' + esc(verdict) + '</b></div>' : '';
-    const websiteNote = report?.verdict === 'website_found'
-      ? '<small class="website-found">Official website candidate found</small>'
-      : r.websiteUrl ? '<small>Website URL listed: <a href="' + esc(r.websiteUrl) + '" target="_blank" rel="noreferrer">Open ↗</a></small>'
-      : '<small class="website-missing">' + esc(r.savedId?'Saved':r.skip || (r.checkId?'Web check passed':r.researchError?'Check failed · blocked':'Unchecked · cannot save')) + '</small>';
-    const brandNote = r.isBranded ? '<small class="brand-note">Brand: ' + esc((r.brandNames || []).join(', ') || 'possible chain') + '</small>' : '';
-    const sourceLink = r.sourceUrl ? '<a class="button ghost small" href="' + esc(r.sourceUrl) + '" target="_blank" rel="noreferrer">View map</a>' : '';
-    const action = r.websiteUrl || r.savedId || r.skip ? '' :
-      '<button class="button primary small" '+(checking?'disabled ':'')+'data-screen="'+i+'">'+
-      (r.checkId?'Save prospect':r.busy?'Checking…':'Check website')+'</button>';
-    return '<div class="business-card"><b>' + esc(r.name) + '</b><small>' + esc(r.category + ' · ' + r.city + ', ' + r.country) + '</small>' + address + '<small class="contact-line">' + contact + '</small>' + websiteNote + brandNote + aiBlock + '<div class="card-actions">' + action + sourceLink + '</div></div>';
+function renderDiscovery(){
+  const host=$('discoveryResults');
+  const cards=searchResults.map((b,i)=>{
+    if(!activeLead(b))return '';
+    const links=[];
+    if(b.phone)links.push('<a href="tel:'+esc(b.phone)+'">'+esc(b.phone)+'</a>');
+    if(b.email)links.push('<a href="mailto:'+esc(b.email)+'">'+esc(b.email)+'</a>');
+    for(const u of b.socialLinks||[])links.push('<a target="_blank" rel="noreferrer" href="'+esc(u)+'">'+esc(new URL(u).hostname.replace(/^www\./,''))+' ↗</a>');
+    const sources=b.researchReport.sources.map(s=>'<a target="_blank" rel="noreferrer" href="'+esc(s.url)+'">'+esc(new URL(s.url).hostname.replace(/^www\./,''))+' ↗</a>');
+    return '<div class="business-card"><small style="color:var(--mint)">✓ No official website found</small><b>'+esc(b.name)+'</b><small>'+esc(b.address||b.city)+'</small><small class="contact-line">'+links.join(' · ')+'</small><details><summary>Review sources</summary><small class="discovery-evidence">'+sources.join(' · ')+'</small></details><div class="card-actions"><button class="button primary small" data-screen="'+i+'" '+(checking?'disabled':'')+'>'+(b.savedId?'Review prospect':'Save prospect')+'</button>'+(b.sourceUrl?'<a class="button ghost small" target="_blank" rel="noreferrer" href="'+esc(b.sourceUrl)+'">View map</a>':'')+'</div></div>';
   }).join('');
+  host.className='discovery-results'+(cards?'':' empty-state');
+  if(cards)host.innerHTML=cards;
+  else host.textContent=checking?'Checking public sources…':'No qualifying matches yet. Check more listings or try another area.';
 }
-
-const pendingListing = b=>!b.websiteUrl && !b.researchReport && !b.researchError && !b.savedId;
-async function checkListing(b=searchResults.find(pendingListing)){
-  if(checking)return;
-  if(!b){$('qualifyResultsBtn').disabled=true;return}
-  checking=true;
-  b.busy=true;
-  $('qualifyResultsBtn').disabled=true;
-  const status=$('discoveryAiStatus');
-  status.textContent='Checking '+b.name+' against web results…';
+function controls(busy){
+  checking=busy;
+  for(const id of ['findLeads','batchStart','batchSize','searchCity','searchCountry','searchCategory','filterRequireContact','filterExcludeBrands'])$(id).disabled=busy;
+  $('batchStop').disabled=!busy;
+  $('qualifyResultsBtn').disabled=busy||!pendingKeys.length||remaining===0;
   renderDiscovery();
-  try{
-    const data=await api('qualify','POST',{...discoveryQuery,listingKey:b.tomtomId||b.name+'|'+b.address});
-    Object.assign(b,{researchError:''},data.results[0]);
-    status.textContent=b.name+' · '+(b.researchError||b.skip||'No site found in checked sources')+
-      ' · '+data.remainingToday+' checks left today';
-  }catch(error){b.researchError=error.message;status.textContent=error.message}
-  finally{
-    checking=false;
-    b.busy=false;
-    $('qualifyResultsBtn').disabled=!searchResults.some(pendingListing);
-    renderDiscovery();
-  }
 }
-$('qualifyResultsBtn').onclick=()=>checkListing();
+async function saveMatch(b){
+  if(!activeLead(b))throw Error('Check expired. Search again.');
+  if(!b.savedId){
+    const result=await api('data','POST',{op:'createProspect',checkId:b.checkId});
+    b.savedId=result.prospect.id;
+  }
+  selectedId=b.savedId;
+  return b.savedId;
+}
 $('discoveryResults').addEventListener('click',async e=>{
   const button=e.target.closest('[data-screen]');
-  if(!button || checking)return;
+  if(!button||checking)return;
   const b=searchResults[Number(button.dataset.screen)];
-  if(!b.checkId)return checkListing(b);
-  setBusy(button,true,'Saving');
+  controls(true);
   try{
-    const result=await api('data','POST',{op:'createProspect',checkId:b.checkId});
-    selectedId=b.savedId=result.prospect.id;
+    await saveMatch(b);
     await refresh();
-    showToast('Prospect saved.');
-  }catch(error){delete b.checkId;showToast(error.message,true)}
-  finally{renderDiscovery()}
+    $('factory').scrollIntoView({behavior:'smooth'});
+  }catch(err){showToast(err.message,true)}
+  finally{controls(false)}
 });
+function market(){
+  return {city:$('searchCity').value.trim(),country:$('searchCountry').value.trim(),category:$('searchCategory').value,
+    filters:{noWebsiteOnly:true,requireContact:$('filterRequireContact').checked,excludeBrands:$('filterExcludeBrands').checked}};
+}
+async function findLeads(build=false,more=false){
+  if(checking||!$('discoveryForm').reportValidity())return;
+  const query=market(),limit=Number($('batchSize').value);
+  const status=$('discoveryStatus'),summary=$('discoveryAiStatus'),log=$('batchLog');
+  const resume=more && JSON.stringify(query)===JSON.stringify(discoveryQuery);
+  if(!resume){searchResults=[];pendingKeys=[];remaining=null}
+  stopping=false;
+  controls(true);
+  log.replaceChildren();
+  let checked=0,created=0,skipped=0,issue='';
+  status.textContent='Searching '+query.city+'…';
+  summary.textContent='Only businesses that pass all checks appear here.';
+  async function generateMatch(b){
+    const id=await saveMatch(b);
+    status.textContent='Building a demo for '+b.name+'…';
+    try{
+      const result=await api('generate','POST',{prospectId:id});
+      created++;
+      const row=document.createElement('p');
+      row.textContent=b.name+' · Drafts ready · '+(result.site.imageAssets.length?'Review photos':'Needs photos');
+      log.append(row);
+    }finally{await refresh()}
+  }
+  try{
+    if(!resume){
+      const data=await api('discover','POST',query);
+      discoveryQuery=query;
+      pendingKeys=data.pending||[];
+      searchResults=(data.results||[]).filter(activeLead);
+      $('mapFrame').src=data.mapUrl;
+      renderDiscovery();
+    }
+    const cached=searchResults.length;
+    if(build)for(const b of searchResults.slice(0,limit)){
+      if(stopping)break;
+      await generateMatch(b);
+    }
+    const checks=build?Math.max(0,limit-created):limit;
+    while(!stopping && checked<checks && pendingKeys.length && remaining!==0){
+      status.textContent='Checking listing '+(checked+1)+' of '+Math.min(checks,checked+pendingKeys.length)+' · '+searchResults.length+' matches';
+      const data=await api('qualify','POST',{...query,listingKey:pendingKeys[0],matchesOnly:true});
+      if(data.checkError)throw Error(data.checkError);
+      pendingKeys.shift();
+      checked++;
+      remaining=data.remainingToday;
+      const b=data.results?.[0];
+      if(!activeLead(b)){skipped++;continue}
+      searchResults.push(b);
+      renderDiscovery();
+      if(build)await generateMatch(b);
+    }
+    status.textContent=(stopping?'Stopped · ':'')+query.city+' · '+checked+' new checks · '+skipped+' excluded · '+cached+' recent matches';
+  }catch(err){issue=err.message;status.textContent=issue}
+  finally{
+    controls(false);
+    summary.textContent=searchResults.filter(activeLead).length+' qualifying matches'+(build?' · '+created+' demos · 0 messages sent':'')+
+      (remaining===0?' · Daily check limit reached':remaining!=null?' · '+remaining+' checks left today':'')+
+      (!pendingKeys.length&&!issue?' · No more listings in this search':'');
+  }
+}
+$('discoveryForm').addEventListener('submit',e=>{e.preventDefault();return findLeads()});
+$('batchStart').onclick=()=>findLeads(true);
+$('qualifyResultsBtn').onclick=()=>findLeads(false,true);
+$('batchStop').onclick=()=>{stopping=true;$('batchStop').disabled=true};
 
 $('manualProspectForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -317,72 +328,3 @@ $('selectedDetails').addEventListener('click', async e => {
 });
 
 checkSession();
-
-
-let stopping=false
-$('batchStop').onclick=()=>{ stopping=true; $('batchStop').disabled=true }
-$('batchStart').onclick=async()=>{
-  if(!$('discoveryForm').reportValidity()) return
-  const log=$('batchLog')
-  log.replaceChildren()
-  function line(message,id){
-    const row=document.createElement('p')
-    row.textContent=message+' '
-    if(id){
-      const link=document.createElement('a')
-      link.href='#factory'
-      link.textContent='Review ↗'
-      link.onclick=()=>{selectedId=id;render()}
-      row.append(link)
-    }
-    log.append(row)
-    return row
-  }
-  const seen=[], size=Number($('batchSize').value)
-  const query={auto:true,seen,city:$('searchCity').value,country:$('searchCountry').value,
-    category:$('searchCategory').value,filters:{noWebsiteOnly:true,
-    requireContact:$('filterRequireContact').checked,excludeBrands:$('filterExcludeBrands').checked}}
-  stopping=false
-  $('batchStart').disabled=true
-  $('batchStop').disabled=false
-  let count=0
-  try{
-    for(let i=0;i<size&&!stopping;i++){
-      const row=line('Checking listing '+(i+1)+' of '+size+'…')
-      const data=await api('qualify','POST',query)
-      if(data.done){row.textContent='No more new matches for this search.';break}
-      const b=data.results[0]
-      seen.push(b.tomtomId||b.name+'|'+b.address)
-      row.textContent=b.name+' · '+(b.researchError||b.skip||'Building site…')
-      const match=searchResults.find(x=>b.tomtomId?x.tomtomId===b.tomtomId:x.name===b.name&&x.address===b.address)
-      if(match){Object.assign(match,b,{checkId:null});renderDiscovery()}
-      if(b.researchReport?.candidateUrl){
-        const site=document.createElement('a')
-        site.href=b.researchReport.candidateUrl
-        site.rel='noreferrer'
-        site.target='_blank'
-        site.textContent=' Review website ↗'
-        row.append(site)
-      }
-      if(b.researchError) break
-      if(b.savedId){
-        try{
-          const result=await api('generate','POST',{prospectId:b.savedId})
-          count++
-          row.remove()
-          line(b.name+' · Email and DM drafted · '+(result.site.imageAssets.length?result.site.imageAssets.length+' photos to review':'Needs photos'),b.savedId)
-        }catch(err){
-          row.remove()
-          line(b.name+' saved · '+err.message,b.savedId)
-          break
-        }finally{await refresh()}
-      }
-      if(!data.remainingToday){line('Daily research allowance used.');break}
-    }
-  }catch(err){line(err.message)}
-  finally{
-    line((stopping?'Stopped':'Finished')+' · '+count+' previews created · 0 messages sent')
-    $('batchStart').disabled=false
-    $('batchStop').disabled=true
-  }
-}

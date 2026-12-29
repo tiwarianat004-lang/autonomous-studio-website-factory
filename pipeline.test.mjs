@@ -42,3 +42,14 @@ fixture={...branch,content:'Westminster'}
 const hold=await researchBusinessOnline(cafe)
 assert.equal(hold.verdict,'uncertain')
 assert(decision(cafe,hold))
+
+import {sourceGroup,corroborates,customDomain} from './src/presence.js'
+const four={name:'Four Regions',city:'London',address:'252 Westminster Bridge Road, London',phone:'+44 20 7928 0988',email:'info@fourregions.co.uk'}
+assert.equal(customDomain(four.email),'fourregions.co.uk')
+assert.equal(customDomain('hello@gmail.com'),'')
+assert(decision(four,r))
+assert(decision(b,{...r,customMail:true}))
+assert.equal(sourceGroup('https://m.example.co.uk/a'),'example.co.uk')
+assert(decision(b,{...r,sources:[{url:'https://m.example.co.uk/a'},{url:'https://uk.example.co.uk/b'}]}))
+assert.equal(corroborates(four,{title:'Four Regions Restaurant',content:'102-104 Kew Road Richmond 0208 940 9044'}),false)
+assert(corroborates(four,{title:'Four Regions',content:'252 Westminster Bridge Road'}))

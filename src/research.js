@@ -1,4 +1,4 @@
-import {siteSignal} from './presence.js';
+import {siteSignal,customDomain,corroborates,sourceGroup} from './presence.js';
 import { groqChat } from './groq.js';
 
 const SOCIAL_HOSTS = [
@@ -283,10 +283,17 @@ export async function researchBusinessOnline(lead) {
   const phone = phoneList.find(candidate => samePhone(candidate, parsed.phone)) || '';
   const socials = unique(Array.isArray(parsed.socialLinks) ? parsed.socialLinks.map(validHttpUrl).filter(url => publicSocialUrls.includes(url)) : []);
   const sourceUrls = unique(Array.isArray(parsed.sourceUrls) ? parsed.sourceUrls.map(validHttpUrl).filter(url => knownUrls.includes(url)) : []).slice(0, 8);
-  const sources = sourceUrls;
+  const supporting = webResults.filter(x=>sourceUrls.includes(x.url) && corroborates(lead,x));
+  const customMail = Boolean(customDomain(lead.email) || customDomain(email) ||
+    webResults.some(x=>corroborates(lead,x) && emailCandidates(x.content).some(customDomain)));
+  const enoughSources = new Set(supporting.map(x=>sourceGroup(x.url))).size>=2;
+  const blocked = verdict==='no_website_found' && (customMail || !enoughSources);
+  if(blocked) verdict='uncertain';
+  const sources = verdict==='no_website_found' ? supporting.map(x=>x.url) : sourceUrls;
 
   return {
-    screeningVersion: 2,
+    screeningVersion: 3,
+    customMail,
     incomplete,
     possibleDomain: Boolean(officialWebsite || possible),
     candidateUrl: officialWebsite || possible?.url || '',
@@ -295,7 +302,7 @@ export async function researchBusinessOnline(lead) {
     businessMatch,
     officialWebsite: verdict === 'website_found' ? officialWebsite : '',
     reason: strong ? 'Phone and business identity match a website.' : hold ? 'Website check inconclusive.' : text(parsed.reason, 700),
-    summary: strong ? 'A matching business page lists the same phone number.' : hold ? 'Possible website or incomplete search. Excluded from prospects.' : text(parsed.summary, 900),
+    summary: blocked ? (customMail?'A business email domain needs review.':'Too few sources match this name and location.') : strong ? 'A matching business page lists the same phone number.' : hold ? 'Possible website or incomplete search. Excluded from prospects.' : text(parsed.summary, 900),
     email,
     phone,
     socialLinks: socials,

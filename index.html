@@ -47,31 +47,31 @@
       </section>
 
       <section id="discovery" class="panel discovery-panel">
-        <div class="panel-heading"><div><div class="eyebrow">GLOBAL LEAD FINDER</div><h2>Discover local businesses</h2><p class="muted">Search a city and category using TomTom business and place data.</p></div><span class="tag">User-triggered search</span></div>
+        <div class="panel-heading"><div><div class="eyebrow">GLOBAL LEAD FINDER</div><h2>Find website leads</h2><p class="muted">Only matches with public contact details and supporting evidence from at least two domains appear here.</p></div><span class="tag">US$300 per site</span></div>
         <form id="discoveryForm" class="discovery-form">
           <div class="field"><label>City or area</label><input id="searchCity" required placeholder="e.g. Manchester"></div>
           <div class="field"><label>Country</label><input id="searchCountry" required placeholder="e.g. United Kingdom"></div>
           <div class="field"><label>Business category</label><select id="searchCategory"><option>Cafe</option><option>Restaurant</option><option>Bakery</option><option>Salon</option><option>Gym</option><option>Mechanic</option><option>Hotel</option><option>Florist</option><option>Boutique</option><option>Other</option></select></div>
-          <button class="button primary search-button" type="submit">Find businesses <span>→</span></button>
+          <button id="findLeads" class="button primary search-button" type="submit">Find leads <span>→</span></button>
         </form>
         <div class="lead-filters" aria-label="Lead filters">
-          <label><input id="filterNoWebsite" type="checkbox" checked> Hide businesses with known websites</label>
+          <label>Check up to <select id="batchSize"><option>1</option><option selected>3</option><option>5</option><option>8</option></select> new listings</label>
           <label><input id="filterRequireContact" type="checkbox"> Require a public phone number (TomTom Search field)</label>
           <label><input id="filterExcludeBrands" type="checkbox"> Hide TomTom-listed brands and common chains</label>
         </div>
         <div class="notice" style="padding:22px;background:linear-gradient(110deg,#123c37,#17282b);border-radius:18px">
           <div class="eyebrow">AUTOMATIC BATCH · US$300 PER SITE</div>
           <h3>Find leads and build previews</h3>
-          <p>Enter a market above. We check listings without a website, search the web and save strong matches with contact details. Keep this tab open. Uses your existing API quotas. Nothing is sent.</p>
-          <label>Check up to <select id="batchSize"><option>1</option><option selected>3</option><option>5</option><option>8</option></select> listings</label>
+          <p>Run batch saves qualifying leads, creates demos and drafts messages. Recent matches are used first. Keep this tab open. Nothing is sent.</p>
+
           <button class="button primary" id="batchStart">Run batch →</button>
           <button class="button ghost" id="batchStop" disabled>Stop after current</button>
           <div id="batchLog" aria-live="polite"></div>
         </div>
-        <div id="discoveryStatus" class="notice muted">Map listings are unverified. A web check is required before saving. Checks remain valid for 24 hours.</div>
+        <div id="discoveryStatus" class="notice muted">Find leads runs web checks without saving prospects. Recent checks are reused for 24 hours.</div>
         <div class="discovery-ai-toolbar">
-          <div><b>AI qualification</b><small id="discoveryAiStatus">Find businesses checks the first unlisted business automatically. Check others individually or run a batch.</small></div>
-          <button id="qualifyResultsBtn" class="button primary" type="button" disabled>Check next listing</button>
+          <div><b>Search results</b><small id="discoveryAiStatus">Websites, uncertain matches and unchecked listings stay hidden.</small></div>
+          <button id="qualifyResultsBtn" class="button primary" type="button" disabled>Check more listings</button>
         </div>
         <div class="map-results-layout">
           <div id="discoveryResults" class="discovery-results empty-state">Your business matches will appear here.</div>

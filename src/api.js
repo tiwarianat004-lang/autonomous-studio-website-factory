@@ -99,7 +99,7 @@ export async function data(req, res) {
 }
 
 function fresh(r){
-  return r?.screeningVersion===2 && Date.now()-Date.parse(r.researchAt)<24*3600*1000;
+  return r?.screeningVersion===3 && Date.now()-Date.parse(r.researchAt)<24*3600*1000;
 }
 function makeProspect({researchReport:report,skip,checkId,...business}){
   return {...business,id:makeId(),websiteResearch:report,websiteStatus:'ai_no_site_found',
@@ -112,6 +112,10 @@ function eligible(lead){
     && ['ai_no_site_found','no_website_verified'].includes(lead.websiteStatus);
 }
 
+function listingId(b){
+  return JSON.stringify([b.tomtomId||'',b.name,b.address||'',b.phone||'',b.city,b.country,b.category]);
+}
+const recent=t=>Number(t)>Date.now()-86400000;
 export async function discover(req, res) {
   if (!requireOwner(req, res)) return;
   if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed.' });
@@ -122,8 +126,17 @@ export async function discover(req, res) {
   if (!city || !country) return json(res, 400, { error: 'Enter both a city and country.' });
 
   try {
-    const result = await searchTomTomBusinesses({ city, country, category, filters: body.filters || {} });
-    return json(res, 200, result);
+    const result=await searchTomTomBusinesses({city,country,category,filters:{...body.filters,noWebsiteOnly:true}});
+    const state=await readState();
+    const cached=Object.values(state.checkedListings||{}).filter(x=>fresh(x.researchReport)&&!decision(x,x.researchReport));
+    const matches=[],pending=[];
+    for(const b of result.results){
+      if(b.websiteUrl || duplicate(b,state.prospects) || recent(state.excludedListings?.[listingId(b)]))continue;
+      const pass=cached.find(x=>listingId(x)===listingId(b));
+      if(pass) matches.push(pass);
+      else pending.push(b.tomtomId||b.name+'|'+b.address);
+    }
+    return json(res,200,{results:matches,pending,mapUrl:result.mapUrl,location:result.location});
   } catch (error) {
     console.error('TomTom business discovery failed:', error?.message || error);
     return json(res, Number(error?.statusCode) || 502, {
@@ -233,7 +246,7 @@ export async function qualifyDiscovery(req, res) {
     if (!batch.length) {
       return json(res, 429, {
         error: available === 0
-          ? 'Daily online-research limit reached (' + dailyLimit + ' businesses). You can still browse listings and review completed checks.'
+          ? 'Daily online-research limit reached (' + dailyLimit + ' businesses). You can still review completed checks.'
           : 'There are no more unresearched businesses in this result set.',
         remainingToday: available,
         totalResults: discovered.results.length,
@@ -277,6 +290,15 @@ export async function qualifyDiscovery(req, res) {
     if (successCount) {
       const item=researched[0];
       item.skip=decision(item,item.researchReport);
+      if(item.skip && !body.manual && !item.researchReport.incomplete){
+        const latest=await readState();
+        latest.excludedListings=Object.fromEntries(Object.entries(latest.excludedListings||{}).filter(([,time])=>recent(time)));
+        latest.excludedListings[listingId(item)]=Date.now();
+        for(const [key,v] of Object.entries(latest.checkedListings||{})){
+          if(listingId(v)===listingId(item))delete latest.checkedListings[key];
+        }
+        await writeState(latest);
+      }
       if(!item.skip){
         const current=await readState();
         if(duplicate(item,current.prospects)) item.skip='Already saved';
@@ -297,7 +319,8 @@ export async function qualifyDiscovery(req, res) {
     }
     const nextOffset = offset + batch.length;
     return json(res, 200, {
-      results: researched,
+      results: body.matchesOnly ? researched.filter(x=>x.checkId && !x.skip && !x.researchError) : researched,
+      checkError: researched[0]?.researchError || '',
       totalResults: discovered.results.length,
       offset,
       nextOffset,
